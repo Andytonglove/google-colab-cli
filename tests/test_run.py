@@ -841,3 +841,33 @@ def test_run_releases_when_state_write_fails(
     result = runner.invoke(app, ["run", str(script_path)])
     assert result.exit_code != 0
     mock_client.unassign.assert_called_once_with("ep-123")
+
+
+@pytest.mark.parametrize("command", ["run", "new"])
+def test_existing_name_rejected_before_assign(
+    command, mock_common_state, tmp_path, script_path
+):
+    from colab_cli_win.state import StateStore
+
+    store = StateStore(str(tmp_path / "sessions.json"))
+    old = SessionState(name="training", endpoint="original", token="t", url="u")
+    store.add(old)
+    mock_common_state.store = store
+    args = [command, "-s", "training"]
+    if command == "run":
+        args.append(str(script_path))
+    result = runner.invoke(app, args)
+    assert result.exit_code != 0
+    assert "already in use" in result.output
+    mock_common_state.client.assign.assert_not_called()
+    assert store.get("training") == old
+
+
+def test_new_releases_assignment_if_state_cannot_be_saved(
+    mock_store, mock_client, assign_response
+):
+    mock_store.add.side_effect = OSError("disk full")
+    mock_client.assign.return_value = assign_response
+    result = runner.invoke(app, ["new", "-s", "training"])
+    assert result.exit_code != 0
+    mock_client.unassign.assert_called_once_with(assign_response.endpoint)

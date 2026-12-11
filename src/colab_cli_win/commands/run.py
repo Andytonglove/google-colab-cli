@@ -50,11 +50,11 @@ from colab_cli_win.commands.execution import (
 from colab_cli_win.commands.session import (
     GPU_ACCELERATORS,
     TPU_ACCELERATORS,
-    assign_runtime,
+    allocate_session,
+    reserve_session_name,
     resolve_runtime_options,
 )
 from colab_cli_win.runtime import ColabRuntime
-from colab_cli_win.state import SessionState
 from colab_cli_win.utils import is_terminal_error
 
 logger = logging.getLogger(__name__)
@@ -245,6 +245,24 @@ def run_command(
         raise typer.Exit(2)
 
     name = session or f"run-{uuid.uuid4().hex[:6]}"
+    with reserve_session_name(state.store, name):
+        _run_named(
+            state,
+            name,
+            script,
+            script_args,
+            env_vars,
+            gpu,
+            tpu,
+            high_mem,
+            timeout,
+            keep,
+        )
+
+
+def _run_named(
+    state, name, script, script_args, env_vars, gpu, tpu, high_mem, timeout, keep
+):
     variant, accelerator, shape = resolve_runtime_options(gpu, tpu, high_mem=high_mem)
 
     if high_mem and accelerator not in HIGH_MEM_MACHINES:
@@ -255,36 +273,15 @@ def run_command(
         )
 
     typer.echo(f"[colab] Creating session '{name}'...", err=True)
-    res = assign_runtime(
-        state.client, variant=variant, accelerator=accelerator, shape=shape
-    )
-
-    recorded = False
+    s = allocate_session(state, name, variant, accelerator, shape)
     cleanup_reason = "run_failed"
     runtime = None
     try:
-        proxy = getattr(res, "runtime_proxy_info", None)
-        endpoint = res.endpoint
-        s = SessionState(
-            name=name,
-            token=proxy.token
-            if proxy is not None
-            else getattr(res, "runtime_proxy_token", ""),
-            url=proxy.url if proxy is not None else "",
-            endpoint=endpoint,
-            token_expires_at=proxy.expires_at() if proxy is not None else None,
-            variant=variant.value,
-            accelerator=accelerator.value,
-            machine_shape=shape.name,
-        )
-
-        state.store.add(s)
-        recorded = True
         state.history.log_event(
             name,
             "session_created",
             {
-                "endpoint": endpoint,
+                "endpoint": s.endpoint,
                 "variant": variant.value,
                 "accelerator": accelerator.value,
                 "machine_shape": s.machine_shape,
@@ -355,14 +352,14 @@ def run_command(
                 runtime.stop()
             except Exception:
                 pass
-        if not keep or not recorded:
-            _teardown(name, res.endpoint, reason=cleanup_reason, recorded=recorded)
+        if not keep:
+            _teardown(name, s.endpoint, reason=cleanup_reason)
 
     if exit_code != 0:
         raise typer.Exit(exit_code)
 
 
-def _teardown(name: str, endpoint: str, *, reason: str, recorded: bool) -> None:
+def _teardown(name: str, endpoint: str, *, reason: str) -> None:
     """Best-effort full session teardown: ask the remote kernel to shut down,
     unassign the VM, and remove local state.
 
@@ -373,31 +370,27 @@ def _teardown(name: str, endpoint: str, *, reason: str, recorded: bool) -> None:
     from colab_cli_win.common import state
 
     typer.echo(f"[colab] Stopping session '{name}'...", err=True)
-    if recorded:
-        try:
-            # The script may have outlived the proxy token.
-            fresh = state.get_session(name, ignore_missing_session=True)
-            if fresh and fresh.endpoint == endpoint:
-                rt = ColabRuntime(fresh.url, fresh.token, kernel_id=fresh.kernel_id)
-                rt.stop(shutdown_kernel=True)
-        except Exception:
-            pass
+    try:
+        # The script may have outlived the proxy token.
+        fresh = state.get_session(name, ignore_missing_session=True)
+        if fresh and fresh.endpoint == endpoint:
+            rt = ColabRuntime(fresh.url, fresh.token, kernel_id=fresh.kernel_id)
+            rt.stop(shutdown_kernel=True)
+    except Exception:
+        pass
 
     try:
         state.client.unassign(endpoint)
     except Exception as e:
         logger.warning("Failed to unassign session '%s' (%s): %s", name, endpoint, e)
-        retry = (
-            f"Run `colab-cli-win stop -s {name}` to retry."
-            if recorded
-            else f"Release endpoint {endpoint} from Colab's session manager."
+        typer.echo(
+            f"[colab] Failed to stop session '{name}' ({e}). Run `colab-cli-win stop -s {name}` to retry.",
+            err=True,
         )
-        typer.echo(f"[colab] Failed to stop session '{name}' ({e}). {retry}", err=True)
         return
 
     try:
-        if recorded:
-            state.store.remove(name)
+        state.store.remove(name, endpoint=endpoint)
     except Exception:
         pass
 

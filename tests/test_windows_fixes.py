@@ -162,3 +162,99 @@ def test_long_token_readers_never_mix_concurrent_writes(tmp_path):
         assert all(value in tokens for value in pool.map(rotate, tokens))
     open_store().delete()
     assert not values
+
+
+@pytest.mark.parametrize(
+    "proxies, port",
+    [
+        ({"http": "http://localhost:8888"}, 8888),
+        ({"https": "localhost:8889"}, 8889),
+        ({"https": "localhost:8889", "http": "localhost:8888"}, 8889),
+    ],
+)
+def test_wss_proxy_fallback_and_bare_host(mocker, proxies, port):
+    mocker.patch.object(ssh, "getproxies", return_value=proxies)
+    mocker.patch.object(ssh, "should_bypass_proxies", return_value=False)
+    options = ssh._proxy_options("wss://runtime.example/ssh")
+    assert (options["proxy_type"], options["http_proxy_port"]) == ("http", port)
+
+
+def test_logout_with_missing_middle_chunk(tmp_path):
+    from colab_cli_win.windows_keyring import WindowsTokenStore
+
+    values = {}
+    backend = Mock()
+    backend.get_password.side_effect = lambda s, u: values.get(s)
+    backend.set_password.side_effect = lambda s, u, v: values.update({s: v})
+    backend.delete_password.side_effect = lambda s, u: values.pop(s)
+    store = WindowsTokenStore(backend, "fixture", "user", tmp_path / "lock")
+    # An older installation has a manifest but no per-bank bookkeeping.
+    values["fixture"] = store.PREFIX + "a:6"
+    for index in (0, 2, 3, 4, 5):
+        values[store._part("a", index)] = "fixture"
+    store.delete()
+    assert values == {}
+
+
+def test_explicit_codepage_preserved_on_unencodable_output(monkeypatch, mocker):
+    from colab_cli_win import cli
+
+    stream = io.TextIOWrapper(io.BytesIO(), encoding="cp936")
+    monkeypatch.setenv("PYTHONIOENCODING", "cp936")
+    monkeypatch.setattr(cli.sys, "platform", "win32")
+    monkeypatch.setattr(cli.sys, "stdout", stream)
+    monkeypatch.setattr(cli.sys, "stderr", io.StringIO())
+    mocker.patch.object(cli, "app", side_effect=lambda: print(chr(0x1F642)))
+    cli.main()
+    stream.flush()
+    assert stream.buffer.getvalue().strip() == b"?"
+
+
+def test_foreground_ssh_leaves_ctrl_c_to_child(monkeypatch, mocker):
+    import signal
+    from colab_cli_win.commands import ssh
+
+    old = signal.getsignal(signal.SIGINT)
+    monkeypatch.setattr(ssh.sys, "platform", "win32")
+
+    def foreground(args):
+        current = signal.getsignal(signal.SIGINT)
+        assert callable(current) and current != old
+        current(signal.SIGINT, None)
+        return 7
+
+    mocker.patch.object(ssh.subprocess, "call", side_effect=foreground)
+    assert ssh._call_ssh(["ssh", "example"]) == 7
+    assert signal.getsignal(signal.SIGINT) == old
+
+
+def test_repl_fallback_keeps_multiline_input_together(monkeypatch, mocker):
+    shell = repl.ColabREPL(Mock())
+    mocker.patch.object(
+        repl, "PromptSession", side_effect=repl.NoConsoleScreenBufferError()
+    )
+    monkeypatch.setattr(
+        repl.sys,
+        "stdin",
+        io.StringIO("for i in range(3):\n    print(i)\n\n%time 1+1\n/quit\n"),
+    )
+    execute = mocker.patch.object(shell, "execute")
+    shell.run()
+    assert [c.args[0] for c in execute.call_args_list] == [
+        "for i in range(3):\n    print(i)",
+        "%time 1+1",
+    ]
+
+
+def test_undecodable_pipe_fails_before_execution(monkeypatch):
+    from colab_cli_win.commands import execution
+
+    monkeypatch.setattr(execution.sys, "platform", "win32")
+    monkeypatch.delenv("PYTHONIOENCODING", raising=False)
+    monkeypatch.setattr(
+        execution.sys,
+        "stdin",
+        io.TextIOWrapper(io.BytesIO(bytes([255])), encoding="ascii"),
+    )
+    with pytest.raises(typer.BadParameter, match="encoding"):
+        execution._read_piped_code()

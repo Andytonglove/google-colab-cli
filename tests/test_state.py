@@ -373,3 +373,54 @@ def test_state_store_multiprocess_concurrency(temp_config):
     assert p1.exitcode == 0
     assert p2.exitcode == 0
     assert len(StateStore(temp_config).list()) == 80
+
+
+@pytest.mark.parametrize("kind", ["sessions", "settings"])
+def test_atomic_write_preserves_previous_file(tmp_path, mocker, kind):
+    path = tmp_path / f"{kind}.json"
+    if kind == "sessions":
+        store = StateStore(str(path))
+
+        def save(value):
+            store.add(SessionState(name=value, endpoint=value, url="u", token="t"))
+    else:
+        store = SettingsStore(str(path))
+
+        def save(value):
+            store.save(Settings(latest_version=value))
+
+    save("old")
+    original = path.read_bytes()
+    files = set(tmp_path.iterdir())
+    mocker.patch("os.fsync", side_effect=OSError("disk full"))
+    with pytest.raises(OSError, match="disk full"):
+        save("new")
+    assert path.read_bytes() == original
+    assert set(tmp_path.iterdir()) == files
+
+
+def _hold_name(path, ready, finish):
+    with StateStore(path).reserve_name("shared") as available:
+        assert available
+        ready.set()
+        finish.wait(15)
+
+
+def test_name_reservation_across_processes(temp_config):
+    ctx = multiprocessing.get_context("spawn")
+    ready, finish = ctx.Event(), ctx.Event()
+    child = ctx.Process(target=_hold_name, args=(temp_config, ready, finish))
+    child.start()
+    try:
+        assert ready.wait(12)
+        store = StateStore(temp_config)
+        with store.reserve_name("shared") as available:
+            assert not available
+        with store.reserve_name("another") as available:
+            assert available
+    finally:
+        finish.set()
+        child.join(15)
+    assert child.exitcode == 0
+    with store.reserve_name("shared") as available:
+        assert available

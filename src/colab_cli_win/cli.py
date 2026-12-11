@@ -175,10 +175,19 @@ usage.register(app)
 
 
 def main():
-    if sys.platform == "win32" and not os.environ.get("PYTHONIOENCODING"):
+    if sys.platform == "win32":
+        from colorama import just_fix_windows_console
+
         for stream in (sys.stdout, sys.stderr):
-            if hasattr(stream, "reconfigure") and not stream.isatty():
-                stream.reconfigure(encoding="utf-8")
+            if hasattr(stream, "reconfigure"):
+                encoding = (
+                    stream.encoding
+                    if stream.isatty() or os.environ.get("PYTHONIOENCODING")
+                    else "utf-8"
+                )
+                errors = stream.errors if stream.errors != "strict" else "replace"
+                stream.reconfigure(encoding=encoding, errors=errors)
+        just_fix_windows_console()
     app()
 
 

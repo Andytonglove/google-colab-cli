@@ -48,7 +48,12 @@ def _read_piped_code() -> str:
     try:
         text = data.decode("utf-8-sig")
     except UnicodeDecodeError:
-        text = data.decode(stream.encoding or "mbcs")
+        try:
+            text = data.decode(stream.encoding or "mbcs")
+        except UnicodeDecodeError as exc:
+            raise typer.BadParameter(
+                "Unrecognized input encoding. Pipe UTF-8 or set PYTHONIOENCODING."
+            ) from exc
     return text.replace("\r\n", "\n")
 
 

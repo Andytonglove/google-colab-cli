@@ -1,6 +1,6 @@
 [project]
 name = "colab-cli-win"
-version = "0.8.1+win.2"
+version = "0.8.1+win.3"
 description = "Local Windows build of the Google Colab CLI."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -23,6 +23,7 @@ classifiers = [
     "Topic :: Software Development",
 ]
 dependencies = [
+    "colorama>=0.4.6; sys_platform == 'win32'",
     "click>=8.0",
     "filelock>=3.29.2",
     "google-auth>=2.49.1",
@@ -47,9 +48,9 @@ dependencies = [
 colab-cli-win = "colab_cli_win.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/googlecolab/google-colab-cli"
-Repository = "https://github.com/googlecolab/google-colab-cli"
-Issues = "https://github.com/googlecolab/google-colab-cli/issues"
+Homepage = "https://github.com/Andytonglove/google-colab-cli"
+Repository = "https://github.com/Andytonglove/google-colab-cli"
+Upstream = "https://github.com/googlecolab/google-colab-cli"
 
 [build-system]
 requires = ["hatchling"]

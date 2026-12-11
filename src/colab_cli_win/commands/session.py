@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import contextlib
 import uuid
 from typing import Optional, Union
 
@@ -174,6 +175,48 @@ def assign_runtime(
         raise
 
 
+def allocate_session(state, name, variant, accelerator, shape) -> SessionState:
+    res = assign_runtime(
+        state.client, variant=variant, accelerator=accelerator, shape=shape
+    )
+    try:
+        proxy = getattr(res, "runtime_proxy_info", None)
+        session = SessionState(
+            name=name,
+            endpoint=res.endpoint,
+            token=proxy.token
+            if proxy is not None
+            else getattr(res, "runtime_proxy_token", ""),
+            url=proxy.url if proxy is not None else "",
+            token_expires_at=proxy.expires_at() if proxy is not None else None,
+            variant=variant.value,
+            accelerator=accelerator.value,
+            machine_shape=shape.name,
+        )
+        state.store.add(session)
+    except BaseException:
+        # Even an interrupt between assignment and persistence can leave a VM
+        # with no local record from which the user could stop it.
+        try:
+            state.client.unassign(res.endpoint)
+        except Exception:
+            typer.echo(
+                f"[colab] Release endpoint {res.endpoint} from Colab's session manager.",
+                err=True,
+            )
+        raise
+    return session
+
+
+@contextlib.contextmanager
+def reserve_session_name(store, name: str):
+    with store.reserve_name(name) as available:
+        if not available:
+            typer.echo(f"[colab] Session name '{name}' is already in use.", err=True)
+            raise typer.Exit(2)
+        yield
+
+
 def new(
     session: Annotated[
         Optional[str], typer.Option("-s", "--session", help="Session name")
@@ -215,6 +258,11 @@ def new(
     from colab_cli_win.common import state
 
     name = session or uuid.uuid4().hex[:6]
+    with reserve_session_name(state.store, name):
+        _create_session(state, name, gpu, tpu, high_mem)
+
+
+def _create_session(state, name, gpu, tpu, high_mem):
     variant, accelerator, shape = resolve_runtime_options(gpu, tpu, high_mem=high_mem)
 
     if high_mem and accelerator not in HIGH_MEM_MACHINES:
@@ -225,46 +273,12 @@ def new(
         )
 
     typer.echo(f"[colab] Creating session '{name}'...")
-    res = assign_runtime(
-        state.client, variant=variant, accelerator=accelerator, shape=shape
-    )
-
-    if isinstance(res, PostAssignmentResponse):
-        token = res.runtime_proxy_info.token
-        url = res.runtime_proxy_info.url
-        endpoint = res.endpoint
-    else:
-        token = (
-            res.runtime_proxy_info.token
-            if hasattr(res, "runtime_proxy_info")
-            else getattr(res, "runtime_proxy_token", "")
-        )
-        url = res.runtime_proxy_info.url if hasattr(res, "runtime_proxy_info") else ""
-        endpoint = res.endpoint
-
-    # Importing locally to avoid a top-level circular import via auth.
-
-    s = SessionState(
-        name=name,
-        token=token,
-        url=url,
-        endpoint=endpoint,
-        token_expires_at=(
-            res.runtime_proxy_info.expires_at()
-            if hasattr(res, "runtime_proxy_info")
-            else None
-        ),
-        variant=variant.value,
-        accelerator=accelerator.value,
-        machine_shape=shape.name,
-    )
-
-    state.store.add(s)
+    s = allocate_session(state, name, variant, accelerator, shape)
     state.history.log_event(
         name,
         "session_created",
         {
-            "endpoint": endpoint,
+            "endpoint": s.endpoint,
             "variant": variant.value,
             "accelerator": accelerator.value,
             "machine_shape": s.machine_shape,

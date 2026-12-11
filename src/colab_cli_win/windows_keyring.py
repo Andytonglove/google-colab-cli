@@ -27,13 +27,32 @@ class WindowsTokenStore:
         return None, 0
 
     def _clear_bank(self, bank):
-        # Parts are created in order and removed in reverse. This also
-        # recovers an interrupted write without storing a separate index.
-        count = 0
+        size_key = self._part(bank, "count")
+        saved = self.backend.get_password(size_key, self.user)
+        count = int(saved or 0)
+        # Older interrupted writes may have a contiguous tail without a count.
         while self.backend.get_password(self._part(bank, count), self.user) is not None:
             count += 1
         for index in reversed(range(count)):
-            self.backend.delete_password(self._part(bank, index), self.user)
+            key = self._part(bank, index)
+            if self.backend.get_password(key, self.user) is not None:
+                self.backend.delete_password(key, self.user)
+        if saved is not None:
+            self.backend.delete_password(size_key, self.user)
+
+    def _remember_active_size(self, root):
+        # Preserve the legacy manifest before replacing/deleting the pointer so
+        # cleanup can be retried even if a middle part is already missing.
+        try:
+            bank, count = self._manifest(root)
+        except ValueError:
+            # A damaged pointer should still allow logout or a fresh login.
+            return None
+        if bank:
+            key = self._part(bank, "count")
+            if self.backend.get_password(key, self.user) is None:
+                self.backend.set_password(key, self.user, str(count))
+        return bank
 
     def get(self):
         with self.lock:
@@ -52,7 +71,7 @@ class WindowsTokenStore:
     def set(self, value):
         with self.lock:
             old = self.backend.get_password(self.service, self.user)
-            active, _ = self._manifest(old)
+            active = self._remember_active_size(old)
             bank = "b" if active == "a" else "a"
             self._clear_bank(bank)
             if len(value.encode("utf-16-le")) <= 2560:
@@ -61,6 +80,9 @@ class WindowsTokenStore:
                 parts = [
                     value[i : i + self.CHARS] for i in range(0, len(value), self.CHARS)
                 ]
+                self.backend.set_password(
+                    self._part(bank, "count"), self.user, str(len(parts))
+                )
                 for index, part in enumerate(parts):
                     self.backend.set_password(self._part(bank, index), self.user, part)
                 root = f"{self.PREFIX}{bank}:{len(parts)}"
@@ -71,6 +93,8 @@ class WindowsTokenStore:
 
     def delete(self):
         with self.lock:
+            root = self.backend.get_password(self.service, self.user)
+            self._remember_active_size(root)
             # Delete the pointer first. An interrupted logout can be retried.
             try:
                 self.backend.delete_password(self.service, self.user)

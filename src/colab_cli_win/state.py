@@ -13,10 +13,12 @@
 # limitations under the License.
 
 import contextlib
+import hashlib
+import tempfile
 import json
 import os
 from datetime import datetime
-from typing import Dict, Optional, Tuple, Iterator, IO
+from typing import Dict, Optional, Tuple, Iterator
 
 import filelock
 from pydantic import BaseModel, ConfigDict, Field
@@ -94,27 +96,28 @@ class _LockedFileStore:
     def _ensure_dir(self):
         os.makedirs(os.path.dirname(self.path), exist_ok=True)
 
-    def _write_data(self, f: IO, data: str):
-        f.seek(0)
-        f.truncate()
-        f.write(data)
-        f.flush()
-        os.fsync(f.fileno())
+    def _write_data(self, data: str):
+        # The separate lock file remains valid across replacement. Close the
+        # temporary handle first so Windows can rename it.
+        temp = tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=os.path.dirname(self.path), delete=False
+        )
+        try:
+            with temp:
+                temp.write(data)
+                temp.flush()
+                os.fsync(temp.fileno())
+            os.replace(temp.name, self.path)
+        finally:
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(temp.name)
 
-    @contextlib.contextmanager
-    def _lock_shared(self) -> Iterator[Optional[IO]]:
-        if not os.path.exists(self.path):
-            yield None
-            return
-        with self._rwlock.read_lock():
-            with open(self.path, "r", encoding="utf-8") as f:
-                yield f
-
-    @contextlib.contextmanager
-    def _lock_exclusive(self) -> Iterator[IO]:
-        with self._rwlock.write_lock():
-            with open(self.path, "a+", encoding="utf-8", opener=private_opener) as f:
-                yield f
+    def _read_data(self) -> str:
+        try:
+            with open(self.path, encoding="utf-8") as f:
+                return f.read()
+        except FileNotFoundError:
+            return ""
 
 
 class SettingsStore(_LockedFileStore):
@@ -124,11 +127,9 @@ class SettingsStore(_LockedFileStore):
         super().__init__(path)
 
     def load(self) -> Settings:
-        with self._lock_shared() as f:
-            if f is None:
-                return Settings()
+        with self._rwlock.read_lock():
             try:
-                content = f.read()
+                content = self._read_data()
                 if not content or content.isspace():
                     return Settings()
                 data = json.loads(content)
@@ -137,8 +138,8 @@ class SettingsStore(_LockedFileStore):
                 return Settings()
 
     def save(self, settings: Settings):
-        with self._lock_exclusive() as f:
-            self._write_data(f, settings.model_dump_json(indent=2))
+        with self._rwlock.write_lock():
+            self._write_data(settings.model_dump_json(indent=2))
 
 
 class StateStore(_LockedFileStore):
@@ -147,45 +148,60 @@ class StateStore(_LockedFileStore):
             path = os.path.expanduser("~/.config/colab-cli-win/sessions.json")
         super().__init__(path)
 
-    def _load_raw(self, f) -> Dict[str, SessionState]:
+    def _load_raw(self, *, strict: bool = False) -> Dict[str, SessionState]:
+        content = self._read_data()
+        if not content.strip():
+            return {}
         try:
-            f.seek(0)
-            content = f.read()
-            if not content or content.isspace():
-                return {}
-            data = json.loads(content)
-            return {k: SessionState(**v) for k, v in data.items()}
-        except Exception:
+            return {k: SessionState(**v) for k, v in json.loads(content).items()}
+        except (ValueError, TypeError, AttributeError):
+            if strict:
+                raise
             return {}
 
-    def _save_raw(self, f, sessions: Dict[str, SessionState]):
-        content = json.dumps(
-            {k: v.model_dump(mode="json") for k, v in sessions.items()}, indent=2
+    def _save_raw(self, sessions: Dict[str, SessionState]):
+        self._write_data(
+            json.dumps(
+                {k: v.model_dump(mode="json") for k, v in sessions.items()}, indent=2
+            )
         )
-        self._write_data(f, content)
+
+    @contextlib.contextmanager
+    def reserve_name(self, name: str) -> Iterator[bool]:
+        # Serialize creators of the same user-supplied name across processes.
+        # Unrelated sessions can still be read, created or stopped.
+        digest = hashlib.sha256(name.encode("utf-8")).hexdigest()
+        lock = filelock.FileLock(f"{self.path}.{digest}.lock")
+        try:
+            reservation = lock.acquire(timeout=0)
+        except filelock.Timeout:
+            yield False
+            return
+        with reservation:
+            with self._rwlock.read_lock():
+                available = name not in self._load_raw(strict=True)
+            yield available
 
     def add(self, state: SessionState):
-        with self._lock_exclusive() as f:
-            sessions = self._load_raw(f)
+        with self._rwlock.write_lock():
+            sessions = self._load_raw(strict=True)
             sessions[state.name] = state
-            self._save_raw(f, sessions)
+            self._save_raw(sessions)
 
     def get(self, name: str) -> Optional[SessionState]:
-        with self._lock_shared() as f:
-            if f is None:
-                return None
-            sessions = self._load_raw(f)
-            return sessions.get(name)
+        with self._rwlock.read_lock():
+            return self._load_raw().get(name)
 
-    def remove(self, name: str):
-        with self._lock_exclusive() as f:
-            sessions = self._load_raw(f)
-            if name in sessions:
+    def remove(self, name: str, *, endpoint: Optional[str] = None):
+        with self._rwlock.write_lock():
+            sessions = self._load_raw(strict=True)
+            current = sessions.get(name)
+            if current is not None and (
+                endpoint is None or current.endpoint == endpoint
+            ):
                 del sessions[name]
-                self._save_raw(f, sessions)
+                self._save_raw(sessions)
 
     def list(self) -> Dict[str, SessionState]:
-        with self._lock_shared() as f:
-            if f is None:
-                return {}
-            return self._load_raw(f)
+        with self._rwlock.read_lock():
+            return self._load_raw()

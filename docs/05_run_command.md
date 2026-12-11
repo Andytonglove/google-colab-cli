@@ -1,5 +1,6 @@
 ---
 log:
+2026-12-12: An existing or concurrently reserved session name fails before allocation. An active run holds the name through cleanup.
 2026-12-12: An allocated endpoint is released on setup or state-write failure. A recorded session still respects the keep flag.
 2026-12-12: The Windows distribution also accepts UTF-8 BOM and standard Python source encoding declarations in local scripts.
 

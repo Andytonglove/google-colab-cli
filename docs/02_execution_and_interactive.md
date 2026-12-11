@@ -1,5 +1,6 @@
 ---
 log:
+2026-12-12: Windows console output respects the selected code page and handles unrepresentable characters. The basic terminal fallback groups multiline Python blocks. Undecodable piped source reports an encoding error.
 2026-12-12: The Windows REPL accepts line input when the terminal has no Win32 console screen buffer.
 2026-12-12: colab-cli-win reads Python scripts with Python source encoding detection and handles UTF-8 BOM and redirected Windows input.
 

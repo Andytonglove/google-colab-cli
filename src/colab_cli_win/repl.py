@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import codeop
 import datetime
 import sys
 from typing import Any, List, Optional
@@ -36,6 +37,18 @@ else:
 
     class NoConsoleScreenBufferError(Exception):
         """Only raised by the Windows console backend."""
+
+
+def _read_console_block():
+    source = input(">>> ")
+    while True:
+        try:
+            if codeop.compile_command(source) is not None:
+                return source
+        except (SyntaxError, OverflowError, ValueError):
+            # IPython magics and syntax errors are interpreted by the kernel.
+            return source
+        source += "\n" + input("... ")
 
 
 class ColabREPL:
@@ -164,7 +177,7 @@ class ColabREPL:
         while True:
             try:
                 if self.session is None:
-                    result = input(">>> ")
+                    result = _read_console_block()
                 else:
                     result = self.session.prompt(
                         ">>> ",

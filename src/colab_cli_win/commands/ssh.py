@@ -365,16 +365,15 @@ def _explain_handshake_failure(status: Optional[int], body: bytes) -> str:
 def _proxy_options(url: str) -> dict:
     target = urlparse(url)
     proxies = getproxies()
-    proxy_url = proxies.get(
-        "https" if target.scheme == "wss" else "http"
-    ) or proxies.get("all")
+    proxy_url = proxies.get("https") if target.scheme == "wss" else None
+    proxy_url = proxy_url or proxies.get("http") or proxies.get("all")
     if not proxy_url:
         return {}
     if should_bypass_proxies(url, no_proxy=None):
         # websocket-client consults the environment again with an empty options
         # dict. Its explicit bypass list is honored only with a proxy host.
         return {"http_proxy_host": target.hostname, "http_no_proxy": ["*"]}
-    proxy = urlparse(proxy_url)
+    proxy = urlparse(proxy_url if "://" in proxy_url else f"http://{proxy_url}")
     if (
         proxy.scheme not in {"http", "socks4", "socks4a", "socks5", "socks5h"}
         or not proxy.hostname
@@ -592,6 +591,14 @@ def _ssh_base_args(proxy_command: str, identity: Optional[str]) -> list[str]:
 
 
 def _call_ssh(args: list[str]) -> int:
+    previous = None
+    if (
+        sys.platform == "win32"
+        and threading.current_thread() is threading.main_thread()
+    ):
+        # Windows broadcasts Ctrl+C to both processes. A Python no-op handler
+        # keeps the parent waiting without passing an inherited SIG_IGN to ssh.
+        previous = signal.signal(signal.SIGINT, lambda signum, frame: None)
     try:
         return subprocess.call(args)
     except FileNotFoundError as exc:
@@ -602,6 +609,9 @@ def _call_ssh(args: list[str]) -> int:
         raise typer.Exit(2) from exc
     except KeyboardInterrupt:
         return 130
+    finally:
+        if previous is not None:
+            signal.signal(signal.SIGINT, previous)
 
 
 def _run_interactive_ssh(session: SessionState, identity: Optional[str]) -> int:

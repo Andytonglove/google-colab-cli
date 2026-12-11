@@ -1,5 +1,6 @@
 ---
 log:
+2026-12-12: Secure WebSockets fall back to the HTTP proxy setting and accept a bare host and port. Windows foreground SSH handles Ctrl+C while the CLI waits for the child.
 2026-12-12: The SSH bridge accepts HTTP and SOCKS proxy settings and UTF-8 BOM public keys. Ephemeral bridge cleanup also covers setup failure and Windows Ctrl+Break.
 2026-12-05: `colab ssh` now passes `-o ControlMaster=no -o ControlPath=none` so `Host *` multiplexing in `~/.ssh/config` cannot route commands for one session to another session's runtime (discussion #247).
 2026-12-04: `colab ssh` no longer sends an `Origin` header on the `/colab/ssh` upgrade (`suppress_origin=True`); the runtime rejects an upgrade that carries one with HTTP 403.

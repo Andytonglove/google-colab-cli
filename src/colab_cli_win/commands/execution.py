@@ -17,6 +17,7 @@ import nbformat
 import os
 import re
 import sys
+import tokenize
 import typer
 import uuid
 from nbformat.v4 import new_output
@@ -24,8 +25,8 @@ from rich.console import Console
 from typing import List, Optional
 from typing_extensions import Annotated
 
-from colab_cli.runtime import ColabRuntime
-from colab_cli.utils import handle_image, is_terminal_error, render_display_data
+from colab_cli_win.runtime import ColabRuntime
+from colab_cli_win.utils import handle_image, is_terminal_error, render_display_data
 
 _console = Console()
 
@@ -36,6 +37,19 @@ ENV_KEY_REGEX = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 def is_stdin_tty() -> bool:
     """True if stdin is a terminal."""
     return sys.stdin is not None and sys.stdin.isatty()
+
+
+def _read_piped_code() -> str:
+    stream = sys.stdin
+    buffer = getattr(stream, "buffer", None)
+    if sys.platform != "win32" or buffer is None or os.environ.get("PYTHONIOENCODING"):
+        return stream.read().removeprefix("\ufeff")
+    data = buffer.read()
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = data.decode(stream.encoding or "mbcs")
+    return text.replace("\r\n", "\n")
 
 
 def is_stdout_tty() -> bool:
@@ -240,7 +254,7 @@ def exec_command(
     ] = None,
 ):
     """Execute code in a session"""
-    from colab_cli.common import state
+    from colab_cli_win.common import state
 
     env_vars = _parse_env_vars(env)
     name = state.resolve_session(session)
@@ -250,7 +264,7 @@ def exec_command(
     if file:
         if file.endswith(".ipynb"):
             typer.echo(f"[colab] Parsing notebook '{file}'...")
-            with open(file, "r", encoding="utf-8") as f:
+            with open(file, "r", encoding="utf-8-sig") as f:
                 nb = nbformat.read(f, as_version=4)
                 for cell in nb.cells:
                     # nbformat v4.5+ requires 'id' at the top level
@@ -262,13 +276,13 @@ def exec_command(
                             {"code": cell.source, "id": cell.id, "cell": cell}
                         )
         else:
-            with open(file, "r") as f:
+            with tokenize.open(file) as f:
                 code_blocks.append({"code": f.read(), "id": None})
     else:
         if is_stdin_tty():
             typer.echo("[colab] Error: No input provided. Pipe code or provide a file.")
             raise typer.Exit(1)
-        code_blocks.append({"code": sys.stdin.read(), "id": None})
+        code_blocks.append({"code": _read_piped_code(), "id": None})
 
     if not any(b["code"].strip() for b in code_blocks):
         raise typer.Exit(0)
@@ -373,7 +387,7 @@ def repl(
     ] = None,
 ):
     """Start an interactive REPL"""
-    from colab_cli.common import state
+    from colab_cli_win.common import state
 
     name = state.resolve_session(session)
     s = state.get_session(name)
@@ -408,7 +422,7 @@ def repl(
         raise e
 
     if not is_stdin_tty():
-        code = sys.stdin.read()
+        code = _read_piped_code()
         if not code.strip():
             raise typer.Exit(0)
 
@@ -431,7 +445,7 @@ def repl(
             state.store.add(s)
             runtime.stop()
     else:
-        from colab_cli.repl import ColabREPL
+        from colab_cli_win.repl import ColabREPL
 
         s.running = "repl"
         state.store.add(s)

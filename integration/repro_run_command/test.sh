@@ -13,20 +13,20 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Integration Test: `colab run <script.py> [args...]`
+# Integration Test: `colab-cli-win run <script.py> [args...]`
 #
 # Verifies the shebang-friendly one-shot execution flow:
-#   1. `colab run` allocates a CPU VM, runs the script, releases the VM.
+#   1. `colab-cli-win run` allocates a CPU VM, runs the script, releases the VM.
 #   2. `sys.argv` and `__name__ == "__main__"` are honored.
 #   3. After the run finishes, no orphan VMs remain.
-#   4. `colab run --keep` leaves the session alive; `colab stop` clears it.
+#   4. `colab-cli-win run --keep` leaves the session alive; `colab-cli-win stop` clears it.
 
 # Don't `set -e` so we can capture failures and clean up explicitly.
 
 # ---------- Auth detection ----------------------------------------------------
 # OAuth2 is usable if a token is cached in the OS keyring.
 has_oauth2_token() {
-    timeout 10 uv run python -c "import sys, keyring; sys.exit(0 if keyring.get_password('google-colab-cli', 'oauth_token') else 1)" > /dev/null 2>&1
+    timeout 10 uv run python -c "import sys, keyring; sys.exit(0 if keyring.get_password('colab-cli-win', 'oauth_token') else 1)" > /dev/null 2>&1
 }
 if has_oauth2_token; then
     AUTH_FLAGS="--auth=oauth2"
@@ -59,7 +59,7 @@ KEEP_SESSION_NAME="repro-run-keep-$(date +%s)"
 
 cleanup() {
     echo "[*] Cleaning up..."
-    uv run colab $AUTH_FLAGS --config "$SESSION_FILE" stop -s "$KEEP_SESSION_NAME" 2>/dev/null || true
+    uv run colab-cli-win $AUTH_FLAGS --config "$SESSION_FILE" stop -s "$KEEP_SESSION_NAME" 2>/dev/null || true
     rm -rf "$TMP_DIR"
 }
 trap cleanup EXIT
@@ -72,13 +72,13 @@ PYEOF
 SCRIPT_BASENAME=$(basename "$SCRIPT_PATH")
 
 # ---------- Phase 1: basic run + auto-cleanup --------------------------------
-echo "[*] Phase 1: colab run <script.py> hello world"
-OUTPUT=$(uv run colab $AUTH_FLAGS --config "$SESSION_FILE" run "$SCRIPT_PATH" hello world 2>&1)
+echo "[*] Phase 1: colab-cli-win run <script.py> hello world"
+OUTPUT=$(uv run colab-cli-win $AUTH_FLAGS --config "$SESSION_FILE" run "$SCRIPT_PATH" hello world 2>&1)
 RC=$?
 echo "$OUTPUT"
 
 if [ $RC -ne 0 ]; then
-    echo "[FAILURE] colab run exited $RC"
+    echo "[FAILURE] colab-cli-win run exited $RC"
     exit 1
 fi
 if ! echo "$OUTPUT" | grep -q "argv=\['$SCRIPT_BASENAME', 'hello', 'world'\]"; then
@@ -92,7 +92,7 @@ if ! echo "$OUTPUT" | grep -q "is_main=True"; then
 fi
 
 # Verify cleanup actually happened — no orphan assignments remain.
-SESSIONS_OUT=$(uv run colab $AUTH_FLAGS --config "$SESSION_FILE" sessions 2>&1)
+SESSIONS_OUT=$(uv run colab-cli-win $AUTH_FLAGS --config "$SESSION_FILE" sessions 2>&1)
 echo "$SESSIONS_OUT"
 if ! echo "$SESSIONS_OUT" | grep -q "No active sessions found on server."; then
     echo "[FAILURE] After auto-cleanup, server still reports active sessions."
@@ -103,13 +103,13 @@ echo "[SUCCESS] Phase 1 passed: argv passthrough, __main__, and auto-cleanup."
 
 # ---------- Phase 2: --keep leaves the session alive -------------------------
 echo ""
-echo "[*] Phase 2: colab run --keep -s $KEEP_SESSION_NAME <script.py>"
-OUTPUT=$(uv run colab $AUTH_FLAGS --config "$SESSION_FILE" run --keep -s "$KEEP_SESSION_NAME" "$SCRIPT_PATH" keep_arg 2>&1)
+echo "[*] Phase 2: colab-cli-win run --keep -s $KEEP_SESSION_NAME <script.py>"
+OUTPUT=$(uv run colab-cli-win $AUTH_FLAGS --config "$SESSION_FILE" run --keep -s "$KEEP_SESSION_NAME" "$SCRIPT_PATH" keep_arg 2>&1)
 RC=$?
 echo "$OUTPUT"
 
 if [ $RC -ne 0 ]; then
-    echo "[FAILURE] colab run --keep exited $RC"
+    echo "[FAILURE] colab-cli-win run --keep exited $RC"
     exit 1
 fi
 if ! echo "$OUTPUT" | grep -q "argv=\['$SCRIPT_BASENAME', 'keep_arg'\]"; then
@@ -117,15 +117,15 @@ if ! echo "$OUTPUT" | grep -q "argv=\['$SCRIPT_BASENAME', 'keep_arg'\]"; then
     exit 1
 fi
 
-SESSIONS_OUT=$(uv run colab $AUTH_FLAGS --config "$SESSION_FILE" sessions 2>&1)
+SESSIONS_OUT=$(uv run colab-cli-win $AUTH_FLAGS --config "$SESSION_FILE" sessions 2>&1)
 echo "$SESSIONS_OUT"
 if ! echo "$SESSIONS_OUT" | grep -q "\[$KEEP_SESSION_NAME\]"; then
-    echo "[FAILURE] --keep session $KEEP_SESSION_NAME not found in colab sessions."
+    echo "[FAILURE] --keep session $KEEP_SESSION_NAME not found in colab-cli-win sessions."
     exit 1
 fi
 
-uv run colab $AUTH_FLAGS --config "$SESSION_FILE" stop -s "$KEEP_SESSION_NAME"
-SESSIONS_OUT=$(uv run colab $AUTH_FLAGS --config "$SESSION_FILE" sessions 2>&1)
+uv run colab-cli-win $AUTH_FLAGS --config "$SESSION_FILE" stop -s "$KEEP_SESSION_NAME"
+SESSIONS_OUT=$(uv run colab-cli-win $AUTH_FLAGS --config "$SESSION_FILE" sessions 2>&1)
 if ! echo "$SESSIONS_OUT" | grep -q "No active sessions found on server."; then
     echo "[FAILURE] After manual stop of $KEEP_SESSION_NAME, sessions remain."
     exit 1

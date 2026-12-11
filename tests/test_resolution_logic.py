@@ -15,8 +15,8 @@
 from unittest.mock import MagicMock, patch
 import pytest
 import typer
-from colab_cli.auth import AuthProvider
-from colab_cli.common import State
+from colab_cli_win.auth import AuthProvider
+from colab_cli_win.common import State
 
 
 def test_resolve_session_no_local_sessions():
@@ -28,7 +28,7 @@ def test_resolve_session_no_local_sessions():
         with pytest.raises(typer.Exit):
             state.resolve_session(None)
         mock_echo.assert_any_call(
-            "[colab] Error: No active sessions found. Create one with 'colab new'."
+            "[colab] Error: No active sessions found. Create one with 'colab-cli-win new'."
         )
 
 
@@ -52,7 +52,7 @@ def test_resolve_session_with_local_but_none_on_server():
             state.resolve_session(None)
         mock_echo.assert_any_call("[colab] Pruned 1 stale local session(s).")
         mock_echo.assert_any_call(
-            "[colab] Error: No active sessions found. Create one with 'colab new'."
+            "[colab] Error: No active sessions found. Create one with 'colab-cli-win new'."
         )
 
     state._store.remove.assert_called_with("s1")
@@ -66,7 +66,7 @@ def test_sync_sessions_avoids_client_if_no_local():
     # We want to verify that self.client is NOT accessed if store.list() is empty
     # unless we explicitly call sync_sessions.
     # Actually, in my current implementation of sync_sessions, I still call self.client.list_assignments()
-    # to support 'colab sessions' but I wrap it in a try-except.
+    # to support 'colab-cli-win sessions' but I wrap it in a try-except.
 
     with patch.object(State, "client", new_callable=MagicMock) as mock_client_prop:
         state.sync_sessions()
@@ -89,8 +89,8 @@ def test_state_client_auth_flag_propagation():
     state = State()
     state.auth_provider = AuthProvider.OAUTH2
 
-    with patch("colab_cli.common.get_credentials") as mock_get_creds:
-        with patch("colab_cli.common.Client"):
+    with patch("colab_cli_win.common.get_credentials") as mock_get_creds:
+        with patch("colab_cli_win.common.Client"):
             _ = state.client
             mock_get_creds.assert_called_once()
             args, kwargs = mock_get_creds.call_args
@@ -101,8 +101,8 @@ def test_state_client_auth_provider_default_is_oauth2():
     state = State()
     assert state.auth_provider is AuthProvider.OAUTH2
 
-    with patch("colab_cli.common.get_credentials") as mock_get_creds:
-        with patch("colab_cli.common.Client"):
+    with patch("colab_cli_win.common.get_credentials") as mock_get_creds:
+        with patch("colab_cli_win.common.Client"):
             _ = state.client
             args, kwargs = mock_get_creds.call_args
             assert kwargs["provider"] is AuthProvider.OAUTH2
@@ -112,8 +112,8 @@ def test_state_client_auth_provider_adc():
     state = State()
     state.auth_provider = AuthProvider.ADC
 
-    with patch("colab_cli.common.get_credentials") as mock_get_creds:
-        with patch("colab_cli.common.Client"):
+    with patch("colab_cli_win.common.get_credentials") as mock_get_creds:
+        with patch("colab_cli_win.common.Client"):
             _ = state.client
             args, kwargs = mock_get_creds.call_args
             assert kwargs["provider"] is AuthProvider.ADC

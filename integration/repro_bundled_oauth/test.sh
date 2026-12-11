@@ -45,15 +45,15 @@ if [ -f "$CONFIG_PATH" ]; then
     echo "[*] Temporarily backed up .colab-cli-oauth-config.json to $CONFIG_BACKUP"
 fi
 
-# 2. Run colab sessions command to trigger the OAuth flow
-echo "[*] Running 'colab --auth=oauth2 sessions' (expecting to trigger browser flow)..."
+# 2. Run colab-cli-win sessions command to trigger the OAuth flow
+echo "[*] Running 'colab-cli-win --auth=oauth2 sessions' (expecting to trigger browser flow)..."
 # We expect the command to block waiting for authorization, so we run it with a timeout.
 # We redirect output to a file so we can inspect it.
 OUTPUT_LOG=$(mktemp)
 set +e
 # The null keyring backend hides any token cached in the host's OS keyring.
 PYTHON_KEYRING_BACKEND=keyring.backends.null.Keyring \
-    PYTHONUNBUFFERED=1 timeout 5 uv run colab --auth=oauth2 sessions > "$OUTPUT_LOG" 2>&1
+    PYTHONUNBUFFERED=1 timeout 5 uv run colab-cli-win --auth=oauth2 sessions > "$OUTPUT_LOG" 2>&1
 EXIT_CODE=$?
 set -e
 

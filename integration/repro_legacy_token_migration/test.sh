@@ -15,8 +15,8 @@
 #
 # Integration Test: Legacy token.json -> keyring migration
 #
-# Verifies how `colab --auth=oauth2` handles a pre-keyring plaintext token at
-# ~/.config/colab-cli/token.json:
+# Verifies how `colab-cli-win --auth=oauth2` handles a pre-keyring plaintext token at
+# ~/.config/colab-cli-win/token.json:
 #   1. Keyring empty:      token is used, copied into the keyring, file deleted.
 #   2. Keyring has token:  keyring token is kept, file deleted.
 #   3. Keyring broken:     token is used, file kept, warning printed to stderr.
@@ -36,7 +36,7 @@ TMP_DIR=$(mktemp -d)
 trap 'rm -rf "$TMP_DIR"' EXIT
 
 TEST_HOME="$TMP_DIR/home"
-LEGACY="$TEST_HOME/.config/colab-cli/token.json"
+LEGACY="$TEST_HOME/.config/colab-cli-win/token.json"
 KEYRING_FILE="$TMP_DIR/keyring.json"
 KEY="google-colab-cli/oauth_token"
 mkdir -p "$TMP_DIR/mods"
@@ -91,7 +91,7 @@ run_colab() {
     OUT="$TMP_DIR/out.log"
     HOME="$TEST_HOME" PYTHONPATH="$TMP_DIR/mods" FILE_KEYRING_PATH="$KEYRING_FILE" \
         PYTHON_KEYRING_BACKEND="$1" PYTHONUNBUFFERED=1 \
-        timeout 60 uv run colab --auth=oauth2 sessions < /dev/null > "$OUT" 2>&1
+        timeout 60 uv run colab-cli-win --auth=oauth2 sessions < /dev/null > "$OUT" 2>&1
 }
 
 FAILURES=0

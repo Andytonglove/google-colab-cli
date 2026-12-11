@@ -13,6 +13,7 @@
 # limitations under the License.
 
 import os
+import sys
 from typing import Optional
 
 import click
@@ -20,10 +21,10 @@ import typer
 from typer.core import TyperGroup
 from typing_extensions import Annotated
 
-from colab_cli import auto_update
-from colab_cli.auth import AuthProvider
-from colab_cli.common import state, setup_logging
-from colab_cli.commands import (
+from colab_cli_win import auto_update
+from colab_cli_win.auth import AuthProvider
+from colab_cli_win.common import state, setup_logging
+from colab_cli_win.commands import (
     session,
     execution,
     files,
@@ -39,8 +40,8 @@ class AlphabeticalGroup(TyperGroup):
     """A `TyperGroup` that lists subcommands alphabetically in `--help` output.
 
     Subcommands are registered in functional groups (session, execution, files,
-    automation, utility), but users discovering the CLI via `colab --help` /
-    `colab help` benefit from a deterministic, alphabetical listing.
+    automation, utility), but users discovering the CLI via `colab-cli-win --help` /
+    `colab-cli-win help` benefit from a deterministic, alphabetical listing.
     """
 
     def list_commands(self, ctx: click.Context) -> list[str]:
@@ -68,7 +69,7 @@ def callback(
         Optional[str],
         typer.Option(
             "--config",
-            help="Path to session state file (~/.config/colab-cli/sessions.json)",
+            help="Path to session state file (~/.config/colab-cli-win/sessions.json)",
         ),
     ] = None,
     logtostderr: Annotated[
@@ -110,7 +111,7 @@ def callback(
     # output stays clean and machine-parseable:
     #   - `update`: runs its own check + announce; would duplicate the banner.
     #   - `version`, `log`, `pay`, `help`, `url`: pure-display commands whose
-    #     output users routinely pipe / scrape (e.g. `colab url -s s1 | xclip`);
+    #     output users routinely pipe / scrape (e.g. `colab-cli-win url -s s1 | xclip`);
     #     a stochastic upgrade banner injected once a day would corrupt those
     #     pipelines.
     #   - `whoami`: developer-only debugging tool; banner would obscure the
@@ -174,6 +175,10 @@ usage.register(app)
 
 
 def main():
+    if sys.platform == "win32" and not os.environ.get("PYTHONIOENCODING"):
+        for stream in (sys.stdout, sys.stderr):
+            if hasattr(stream, "reconfigure") and not stream.isatty():
+                stream.reconfigure(encoding="utf-8")
     app()
 
 

@@ -29,9 +29,9 @@ import uuid
 import keyring
 from keyring.errors import KeyringError
 
-from colab_cli.auth import KEYRING_SERVICE_NAME, KEYRING_USERNAME
-from colab_cli.commands.ssh import _proxy_command, _ssh_base_args
-from colab_cli.common import State
+from colab_cli_win.auth import KEYRING_SERVICE_NAME, KEYRING_USERNAME
+from colab_cli_win.commands.ssh import _proxy_command, _ssh_base_args
+from colab_cli_win.common import State
 
 
 def has_oauth2_token() -> bool:
@@ -40,7 +40,7 @@ def has_oauth2_token() -> bool:
 
 def colab(*args, check=True):
     return subprocess.run(
-        [sys.executable, "-m", "colab_cli.cli", "--auth=oauth2", *args],
+        [sys.executable, "-m", "colab_cli_win.cli", "--auth=oauth2", *args],
         stdin=subprocess.DEVNULL,
         check=check,
         timeout=180,
@@ -58,7 +58,7 @@ def main():
         return 77
     if not has_token:
         print("SKIP: no cached OAuth2 credentials. First run:")
-        print("  uv run colab --auth=oauth2 sessions")
+        print("  uv run colab-cli-win --auth=oauth2 sessions")
         return 77
     if not all(shutil.which(tool) for tool in ("ssh", "ssh-keygen")):
         print("SKIP: install the Windows OpenSSH Client optional feature.")
@@ -70,7 +70,7 @@ def main():
     state = State()
     endpoint = None
     try:
-        with tempfile.TemporaryDirectory(prefix="colab ssh ") as directory:
+        with tempfile.TemporaryDirectory(prefix="colab-cli-win ssh ") as directory:
             key = str(Path(directory) / "id_ed25519")
             subprocess.run(
                 ["ssh-keygen", "-t", "ed25519", "-N", "", "-f", key],

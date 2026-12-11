@@ -15,7 +15,7 @@
 import pytest
 import sys
 from unittest.mock import patch
-from colab_cli.cli import main
+from colab_cli_win.cli import main
 
 
 def test_cli_pay(mock_common_state):

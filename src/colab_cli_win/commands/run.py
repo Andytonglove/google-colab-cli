@@ -13,9 +13,9 @@
 # limitations under the License.
 
 """
-`colab run <script.py> [args...]` — shebang-friendly one-shot execution.
+`colab-cli-win run <script.py> [args...]` — shebang-friendly one-shot execution.
 
-Combines `colab new` + `colab exec` + `colab stop` into a single fire-and-forget
+Combines `colab-cli-win new` + `colab-cli-win exec` + `colab-cli-win stop` into a single fire-and-forget
 invocation. The Python script's body runs in a freshly-allocated Colab kernel
 with `sys.argv` set as if it had been invoked via `python script.py [args...]`,
 and the VM is automatically released when the script finishes (unless `--keep`
@@ -23,7 +23,7 @@ is passed).
 
 Designed to support shebangs:
 
-    #!/usr/bin/env -S colab run --gpu T4
+    #!/usr/bin/env -S colab-cli-win run --gpu T4
     import torch
     print(torch.cuda.get_device_name(0))
 
@@ -33,31 +33,32 @@ See docs/05_run_command.md for the full design.
 import datetime
 import logging
 import os
+import tokenize
 import uuid
 from typing import List, Optional
 
 import typer
 from typing_extensions import Annotated
 
-from colab_cli.client import (
+from colab_cli_win.client import (
     HIGH_MEM_MACHINES,
     PostAssignmentResponse,
 )
-from colab_cli.commands.execution import (
+from colab_cli_win.commands.execution import (
     _build_env_prelude,
     _exit_code_from_outputs,
     _make_script_output_hook,
     _parse_env_vars,
 )
-from colab_cli.commands.session import (
+from colab_cli_win.commands.session import (
     GPU_ACCELERATORS,
     TPU_ACCELERATORS,
     assign_runtime,
     resolve_runtime_options,
 )
-from colab_cli.runtime import ColabRuntime
-from colab_cli.state import SessionState
-from colab_cli.utils import is_terminal_error
+from colab_cli_win.runtime import ColabRuntime
+from colab_cli_win.state import SessionState
+from colab_cli_win.utils import is_terminal_error
 
 logger = logging.getLogger(__name__)
 
@@ -73,14 +74,14 @@ def _build_script_payload(
       - Requested `--env KEY=VALUE` pairs are written into `os.environ`.
       - Suppress the IPython UserWarning "To exit: use 'exit', 'quit', or
         Ctrl-D." which fires whenever the script calls `sys.exit(...)`. This
-        warning is meaningful in an interactive REPL, but for `colab run` it
+        warning is meaningful in an interactive REPL, but for `colab-cli-win run` it
         is pure noise that doesn't appear when running `python script.py`.
 
     The script body is appended verbatim; the prelude is short so any
     traceback line numbers from user code remain close to the original.
     """
     basename = os.path.basename(script_path)
-    with open(script_path, "r", encoding="utf-8") as f:
+    with tokenize.open(script_path) as f:
         body = f.read()
 
     # `repr()` produces a safe, round-trippable Python literal for arbitrary
@@ -102,10 +103,10 @@ def _extract_env_args_from_script_args(
 ) -> tuple[List[str], List[str]]:
     """Pull colab's --env options out of variadic script args.
 
-    `colab run` intentionally forwards unknown options after the script path to
+    `colab-cli-win run` intentionally forwards unknown options after the script path to
     the user's script. Since `--env` is now a colab option, support both
-    `colab run --env KEY=VALUE script.py` (Typer parses this) and
-    `colab run script.py --env KEY=VALUE` (this helper parses it).
+    `colab-cli-win run --env KEY=VALUE script.py` (Typer parses this) and
+    `colab-cli-win run script.py --env KEY=VALUE` (this helper parses it).
     """
     forwarded_args = []
     env = []
@@ -163,7 +164,7 @@ def run_command(
             "--session",
             help=(
                 "Name for the ephemeral session (auto-generated if omitted). "
-                "Useful with --keep so you can attach later via `colab exec -s <name>`."
+                "Useful with --keep so you can attach later via `colab-cli-win exec -s <name>`."
             ),
         ),
     ] = None,
@@ -203,7 +204,7 @@ def run_command(
             "--keep",
             help=(
                 "Do not stop the session after the script finishes. The session "
-                "remains in `colab sessions` until you run `colab stop`."
+                "remains in `colab-cli-win sessions` until you run `colab-cli-win stop`."
             ),
         ),
     ] = False,
@@ -229,12 +230,12 @@ def run_command(
 
     Designed to be used as a shebang interpreter, e.g.
 
-        #!/usr/bin/env -S colab run --gpu T4
+        #!/usr/bin/env -S colab-cli-win run --gpu T4
 
     so a single executable .py file can rent a GPU, run, and clean up after
     itself.
     """
-    from colab_cli.common import state
+    from colab_cli_win.common import state
 
     script_args = script_args or []
     script_args, inline_env = _extract_env_args_from_script_args(script_args)
@@ -325,7 +326,7 @@ def run_command(
     )
 
     try:
-        # Same /content prelude as `colab exec` for consistency.
+        # Same /content prelude as `colab-cli-win exec` for consistency.
         try:
             runtime.execute_code(
                 "import os; os.makedirs('/content', exist_ok=True); "
@@ -391,9 +392,9 @@ def _teardown(name: str, s: SessionState, *, reason: str) -> None:
 
     Errors are logged rather than raised so a teardown failure never masks the
     script's exit code. Local state is only removed after `unassign` succeeds
-    so the session remains addressable via `colab stop`.
+    so the session remains addressable via `colab-cli-win stop`.
     """
-    from colab_cli.common import state
+    from colab_cli_win.common import state
 
     typer.echo(f"[colab] Stopping session '{name}'...", err=True)
     try:
@@ -411,7 +412,7 @@ def _teardown(name: str, s: SessionState, *, reason: str) -> None:
         logger.warning("Failed to unassign session '%s' (%s): %s", name, s.endpoint, e)
         typer.echo(
             f"[colab] Failed to stop session '{name}' ({e}). "
-            f"Run `colab stop -s {name}` to retry.",
+            f"Run `colab-cli-win stop -s {name}` to retry.",
             err=True,
         )
         return

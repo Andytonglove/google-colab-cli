@@ -20,8 +20,8 @@ import tempfile
 import unittest
 import pytest
 from unittest.mock import patch
-from colab_cli.cli import main
-from colab_cli.history import HistoryLogger
+from colab_cli_win.cli import main
+from colab_cli_win.history import HistoryLogger
 
 
 class TestLogExport(unittest.TestCase):
@@ -62,7 +62,7 @@ class TestLogExport(unittest.TestCase):
         if os.path.exists(f"{self.session_name}.ipynb"):
             os.remove(f"{self.session_name}.ipynb")
 
-    @patch("colab_cli.commands.utility.state")
+    @patch("colab_cli_win.commands.utility.state")
     def test_log_export(self, mock_state):
         # Setup mocks to return our test events
 

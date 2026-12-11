@@ -100,7 +100,7 @@ session (never creating one); every word from CMD on goes to CMD, flags too.
    for plain `colab ssh`, `cmd` for `colab ssh -- CMD`, `proxy` for a
    user-written `ProxyCommand` or an IDE.
 3. **Interactive shell**: Spawns the system `ssh` binary with the CLI re-invoked
-   as its own `ProxyCommand` (`python -m colab_cli.cli ssh --proxy-mode --colab-internal-mode interactive`), so the
+   as its own `ProxyCommand` (`python -m colab_cli_win.cli ssh --proxy-mode --colab-internal-mode interactive`), so the
    WebSocket bridge and the interactive shell share one code path. It forces a
    PTY (`-t`) and runs `cd /content 2>/dev/null; exec $SHELL -l` so you land in
    `/content` (Colab's working dir) rather than root's home; a missing `/content`

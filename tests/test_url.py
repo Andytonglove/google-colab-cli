@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Tests for `colab url`: print a browser URL that connects the Colab
+"""Tests for `colab-cli-win url`: print a browser URL that connects the Colab
 frontend to an existing colab-cli session.
 
 URL format:
@@ -44,7 +44,7 @@ from urllib.parse import parse_qs, quote, urlparse
 
 from typer.testing import CliRunner
 
-from colab_cli.cli import app
+from colab_cli_win.cli import app
 
 runner = CliRunner()
 
@@ -57,7 +57,7 @@ def _make_session(name: str = "s1", endpoint: str = "abc123def"):
 
 
 def _parse_url_output(output: str) -> str:
-    """Pull the single URL line out of `colab url` output."""
+    """Pull the single URL line out of `colab-cli-win url` output."""
     candidates = [line.strip() for line in output.splitlines() if "dbu=" in line]
     assert len(candidates) == 1, (
         f"Expected exactly one URL line containing 'dbu=', got {candidates!r}"
@@ -66,7 +66,7 @@ def _parse_url_output(output: str) -> str:
 
 
 def test_url_explicit_session(mock_common_state):
-    """`colab url -s NAME` prints the connect URL for that session.
+    """`colab-cli-win url -s NAME` prints the connect URL for that session.
 
     Format: ``https://<host>/notebooks/empty.ipynb?dbu=<urlencoded path>#datalabBackendUrl=<host>/tun/m/<endpoint>``.
     The path must land on `empty.ipynb` so the user sees a usable notebook
@@ -108,7 +108,7 @@ def test_url_explicit_session(mock_common_state):
 
 
 def test_url_resolves_unique_session(mock_common_state):
-    """`colab url` (no -s) uses the unique-session resolution path."""
+    """`colab-cli-win url` (no -s) uses the unique-session resolution path."""
     s = _make_session(name="only-sess", endpoint="solo-EP")
     mock_common_state.store.get.return_value = s
     mock_common_state.resolve_session.return_value = "only-sess"
@@ -231,7 +231,7 @@ def test_url_open_flag_launches_browser(mock_common_state):
 
 def test_url_no_open_by_default(mock_common_state):
     """Default behaviour: print only, do NOT auto-open the browser. This keeps
-    the command pipeable (`colab url | xclip`, `colab url | pbcopy`, etc.)."""
+    the command pipeable (`colab-cli-win url | xclip`, `colab-cli-win url | pbcopy`, etc.)."""
     s = _make_session(endpoint="ep3")
     mock_common_state.store.get.return_value = s
     mock_common_state.resolve_session.return_value = "s1"
@@ -315,7 +315,7 @@ def test_url_open_flag_includes_fragment(mock_common_state):
 
 def test_url_output_is_pipeable(mock_common_state):
     """The printed URL line must be machine-parseable: a single line with no
-    leading `[colab]` chatter, so `colab url -s s1 | xclip` works.
+    leading `[colab]` chatter, so `colab-cli-win url -s s1 | xclip` works.
     """
     s = _make_session(endpoint="ep-PIPE")
     mock_common_state.store.get.return_value = s

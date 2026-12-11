@@ -22,14 +22,14 @@ from unittest.mock import MagicMock
 import pytest
 import requests
 
-from colab_cli.client import Client, Prod
-from colab_cli.commands.ssh import _build_ws_url
-from colab_cli.common import setup_logging
-from colab_cli.history import HistoryLogger
-from colab_cli.state import SessionState, Settings, SettingsStore, StateStore
+from colab_cli_win.client import Client, Prod
+from colab_cli_win.commands.ssh import _build_ws_url
+from colab_cli_win.common import setup_logging
+from colab_cli_win.history import HistoryLogger
+from colab_cli_win.state import SessionState, Settings, SettingsStore, StateStore
 
 LOGGER_NAMES = (None, "urllib3", "jupyter_kernel_client")
-LOG_FILE = ".config/colab-cli/colab.log"
+LOG_FILE = ".config/colab-cli-win/colab.log"
 OWNER_ONLY = 0o600
 WORLD_READABLE = 0o644
 DEFAULT_UMASK = 0o022
@@ -93,7 +93,7 @@ def test_existing_log_is_kept_and_made_private(home):
     path.write_text("earlier line\n")
     path.chmod(WORLD_READABLE)
     setup_logging(False)
-    logging.getLogger("colab_cli").info("later line")
+    logging.getLogger("colab_cli_win").info("later line")
     assert path.read_text().startswith("earlier line\n")
     assert "later line" in path.read_text()
     assert stat.S_IMODE(path.stat().st_mode) == OWNER_ONLY
@@ -143,7 +143,7 @@ LOOK_ALIKES = (
     "\\u0026xcode\\u003d1",
     "\\u003dbarcode\\u003d1",
 )
-LOG = logging.getLogger("colab_cli.test")
+LOG = logging.getLogger("colab_cli_win.test")
 KERNEL_CLIENT_LOG = logging.getLogger("jupyter_kernel_client")
 
 

@@ -19,7 +19,7 @@ import requests
 import typer
 from typing_extensions import Annotated
 
-from colab_cli.client import (
+from colab_cli_win.client import (
     Accelerator,
     Assignment,
     ColabRequestError,
@@ -31,9 +31,9 @@ from colab_cli.client import (
     resolve_assign_shape,
     shape_display_label,
 )
-from colab_cli.utils import get_status_code
-from colab_cli.state import SessionState
-from colab_cli.runtime import ColabRuntime
+from colab_cli_win.utils import get_status_code
+from colab_cli_win.state import SessionState
+from colab_cli_win.runtime import ColabRuntime
 
 
 def _hardware_label(accelerator: str) -> str:
@@ -132,7 +132,7 @@ def assign_runtime(
         typer.echo(
             "[colab] Allocation refused (precondition failed). This can mean "
             "too many active sessions, or a temporary usage or capacity "
-            "limit for the requested runtime. Run `colab stop` to free up a "
+            "limit for the requested runtime. Run `colab-cli-win stop` to free up a "
             "session, wait and retry, or try a different accelerator.",
             err=True,
         )
@@ -141,7 +141,7 @@ def assign_runtime(
         hardware = _hardware_label(accelerator.value)
         typer.echo(
             f"[colab] Allocation request for {hardware} timed out. "
-            "Run `colab sessions` to check if an assignment succeeded on the "
+            "Run `colab-cli-win sessions` to check if an assignment succeeded on the "
             "server, or set COLAB_CLI_REQUEST_TIMEOUT to allow a longer wait.",
             err=True,
         )
@@ -167,7 +167,7 @@ def assign_runtime(
                 "browser to accept the Colab Terms of Service. Otherwise, "
                 "capacity for this runtime may be temporarily unavailable; "
                 f"wait and retry, try another accelerator{shape_hint}, or "
-                "check `colab sessions`.",
+                "check `colab-cli-win sessions`.",
                 err=True,
             )
             raise typer.Exit(code=1)
@@ -212,7 +212,7 @@ def new(
     ] = False,
 ):
     """Create a new session"""
-    from colab_cli.common import state
+    from colab_cli_win.common import state
 
     name = session or uuid.uuid4().hex[:6]
     variant, accelerator, shape = resolve_runtime_options(gpu, tpu, high_mem=high_mem)
@@ -279,7 +279,7 @@ def restart_kernel(
     ] = None,
 ):
     """Restart a session's kernel"""
-    from colab_cli.common import state
+    from colab_cli_win.common import state
 
     name = state.resolve_session(session)
     s = state.get_session(name)
@@ -309,7 +309,7 @@ def restart_kernel(
 
 def sessions_command():
     """List all active sessions"""
-    from colab_cli.common import state
+    from colab_cli_win.common import state
 
     sessions, assignments = state.sync_sessions()
     if not assignments:
@@ -359,7 +359,7 @@ def status(
     ] = None,
 ):
     """Show session status"""
-    from colab_cli.common import state
+    from colab_cli_win.common import state
 
     local_sessions, _ = state.sync_sessions()
     if session:
@@ -380,7 +380,7 @@ def status(
 
 def _stopOne(name: str, s: SessionState) -> None:
     """Terminate a single session (kernel, backend, local store)."""
-    from colab_cli.common import state
+    from colab_cli_win.common import state
 
     typer.echo(f"[colab] Stopping session '{name}'...")
     try:
@@ -402,7 +402,7 @@ def stop(
     ] = False,
 ):
     """Stop a session, or all sessions with --all"""
-    from colab_cli.common import state
+    from colab_cli_win.common import state
 
     if allSessions and session is not None:
         typer.echo("[colab] Cannot use --all with -s/--session.", err=True)

@@ -98,7 +98,7 @@ def test_add_preserves_working_tree_and_branch_and_pushes(git_repos):
             "--affects",
             "<0.9.0",
             "--message",
-            "colab console was removed; use colab ssh instead.",
+            "colab console was removed; use colab-cli-win ssh instead.",
             "--push",
         ],
     )
@@ -111,7 +111,7 @@ def test_add_preserves_working_tree_and_branch_and_pushes(git_repos):
     assert remote_json == [
         {
             "affects": "<0.9.0",
-            "message": "colab console was removed; use colab ssh instead.",
+            "message": "colab console was removed; use colab-cli-win ssh instead.",
         }
     ]
     assert _git(origin, "cat-file", "-t", f"refs/tags/{TAG_NAME}") == "tag"

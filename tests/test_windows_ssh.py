@@ -28,8 +28,8 @@ import venv
 from keyring.errors import KeyringError
 import pytest
 
-from colab_cli.auth import KEYRING_SERVICE_NAME, KEYRING_USERNAME
-from colab_cli.commands import ssh
+from colab_cli_win.auth import KEYRING_SERVICE_NAME, KEYRING_USERNAME
+from colab_cli_win.commands import ssh
 
 
 @pytest.fixture(scope="module")
@@ -66,7 +66,7 @@ def test_proxy_command_launches_with_literal_arguments(
     tmp_path, windows_python, monkeypatch, name, identity
 ):
     # A real child process parses the command using Windows argument rules.
-    package = tmp_path / "colab_cli"
+    package = tmp_path / "colab_cli_win"
     package.mkdir()
     (package / "__init__.py").write_text("", encoding="utf-8")
     (package / "cli.py").write_text(
@@ -112,9 +112,9 @@ def test_proxy_command_survives_msys_ssh_shell(
     """Git for Windows' ssh runs ProxyCommand as `bash -c "exec <cmd>"`.
 
     Backslash paths from list2cmdline are eaten as escapes by that shell, so
-    `colab ssh` from Git Bash failed with `D:Projects...python.exe: not found`.
+    `colab-cli-win ssh` from Git Bash failed with `D:Projects...python.exe: not found`.
     """
-    package = tmp_path / "colab_cli"
+    package = tmp_path / "colab_cli_win"
     package.mkdir()
     (package / "__init__.py").write_text("", encoding="utf-8")
     (package / "cli.py").write_text(
@@ -144,7 +144,7 @@ def test_proxy_command_survives_msys_ssh_shell(
     reason="requires Windows OpenSSH",
 )
 def test_windows_openssh_starts_proxy(tmp_path, windows_python, monkeypatch):
-    package = tmp_path / "colab_cli"
+    package = tmp_path / "colab_cli_win"
     package.mkdir()
     (package / "__init__.py").write_text("", encoding="utf-8")
     (package / "cli.py").write_text(

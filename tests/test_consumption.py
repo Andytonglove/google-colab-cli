@@ -12,9 +12,9 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Tests for the account-level compute-unit display shown by `colab usage`."""
+"""Tests for the account-level compute-unit display shown by `colab-cli-win usage`."""
 
-from colab_cli.consumption import ConsumptionUserInfo, format_consumption_status
+from colab_cli_win.consumption import ConsumptionUserInfo, format_consumption_status
 
 
 def _info(**kwargs) -> ConsumptionUserInfo:

@@ -115,7 +115,7 @@ class ColabRuntime:
                     # - git (googlecolab fork): ColabKernelClient(proxy_token=...)
                     # - PyPI <1.0: KernelClient(token=...)
                     # - PyPI >=1.0: JupyterKernelClient(token=...)
-                    #   (KernelClient was renamed, breaking `colab exec` with
+                    #   (KernelClient was renamed, breaking `colab-cli-win exec` with
                     #   AttributeError when installed from PyPI).
                     if hasattr(jupyter_kernel_client, "ColabKernelClient"):
                         _ClientCls = jupyter_kernel_client.ColabKernelClient

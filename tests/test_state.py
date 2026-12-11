@@ -21,7 +21,7 @@ from datetime import datetime, timezone
 
 import filelock
 
-from colab_cli.state import (
+from colab_cli_win.state import (
     SessionState,
     Settings,
     SettingsStore,
@@ -250,7 +250,7 @@ def test_uses_filelock_not_fcntl(temp_config):
 
 def test_no_fcntl_import_in_state_module():
     """The state module must not depend on the POSIX-only fcntl module."""
-    import colab_cli.state as state_module
+    import colab_cli_win.state as state_module
 
     assert not hasattr(state_module, "fcntl")
 

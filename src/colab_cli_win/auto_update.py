@@ -18,16 +18,14 @@ Owns version detection, the PyPI-style update probe, standalone version-gated
 notices fetched from a movable GitHub tag (`notices_url`), the on-disk
 `Settings` cache, and the upgrade / notice banners. The CLI's global callback
 (`cli.py`) calls `check_for_updates` once per day and
-`maybe_show_cached_banner` on every other invocation; the `colab update` Typer
+`maybe_show_cached_banner` on every other invocation; the `colab-cli-win update` Typer
 command (`commands/utility.py`) delegates to `check_for_updates`.
 """
 
 import json
 import logging
-import platform
 import re
 import subprocess
-import sys
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
@@ -38,15 +36,15 @@ import typer
 from packaging.specifiers import InvalidSpecifier, SpecifierSet
 from packaging.version import InvalidVersion, Version
 
-from colab_cli.common import state
-from colab_cli.state import Settings, UpdateNotice
+from colab_cli_win.common import state
+from colab_cli_win.state import Settings, UpdateNotice
 
-PYPI_PACKAGE_NAME = "google-colab-cli"
+PACKAGE_NAME = "colab-cli-win"
 MAX_NOTICES = 3
 MAX_NOTICE_LENGTH = 500
 _DISABLE_HINT = (
     '[colab] To silence this check, set "enable_update_check": false in '
-    "~/.config/colab-cli/settings.json"
+    "~/.config/colab-cli-win/settings.json"
 )
 _ANSI_ESCAPE_RE = re.compile(
     r"\x1b(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\))"
@@ -56,15 +54,10 @@ _CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f-\x9f]+")
 logger = logging.getLogger(__name__)
 
 
-def is_self_install_supported() -> bool:
-    """Return True if self-install (--install) is supported on the current platform."""
-    return platform.system() in ("Linux", "Darwin")
-
-
 def get_app_version() -> str:
     """Return the installed package version, falling back to the git short hash."""
     try:
-        return installed_version(PYPI_PACKAGE_NAME)
+        return installed_version(PACKAGE_NAME)
     except (PackageNotFoundError, InvalidVersion):
         pass
 
@@ -232,7 +225,6 @@ def matching_notices(notices: list[UpdateNotice], current: str) -> list[str]:
 def announce_upgrade(
     latest: str,
     current: str,
-    install_cmd: str,
     *,
     show_disable_hint: bool = False,
 ) -> None:
@@ -241,15 +233,15 @@ def announce_upgrade(
     ``show_disable_hint`` controls whether the trailing line that explains
     how to silence the auto-check is included. It is only added when the
     banner is shown unsolicited (the daily background fetch and the cached
-    banner on subsequent invocations); explicit ``colab update`` calls
+    banner on subsequent invocations); explicit ``colab-cli-win update`` calls
     omit it because the user already opted in to seeing the result.
     """
     typer.echo(
-        f"\n[colab] A new version of Colab CLI is available: {latest} (current: {current})"
+        f"\n[colab] A new version of upstream Colab CLI is available: {latest} (current: {current})"
     )
-    if is_self_install_supported() and ("pip" in install_cmd or "uv" in install_cmd):
-        typer.echo("[colab] You can run 'colab update --install' to upgrade in place.")
-    typer.echo(f"[colab] Run '{install_cmd}' to update.")
+    typer.echo(
+        "[colab] Rebuild colab-cli-win from the updated upstream source to upgrade."
+    )
     if show_disable_hint:
         typer.echo(_DISABLE_HINT)
     typer.echo("")
@@ -271,24 +263,12 @@ def announce_notices(
     typer.echo("")
 
 
-def _is_uv_tool_install() -> bool:
-    """Return True if sys.executable is inside a uv tools directory."""
-    return "/uv/tools/" in (sys.executable or "").replace("\\", "/").lower()
-
-
-def _get_install_command() -> str:
-    """Return the recommended installation command based on the environment."""
-    if _is_uv_tool_install():
-        return f"uv tool install -U {PYPI_PACKAGE_NAME}"
-    return f"pip install --upgrade {PYPI_PACKAGE_NAME}"
-
-
 def check_for_updates(quiet: bool = False) -> Optional[str]:
     """Check PyPI and standalone notices, printing applicable banners and caching state.
 
     Returns the latest stable version observed from PyPI, or None if the check
     failed or no stable version was found. The disable-hint is appended only
-    when ``quiet`` is True (the daily background fetch); explicit ``colab update``
+    when ``quiet`` is True (the daily background fetch); explicit ``colab-cli-win update``
     invocations (``quiet=False``) omit it because the user asked for the check.
     """
     try:
@@ -307,7 +287,6 @@ def check_for_updates(quiet: bool = False) -> Optional[str]:
             announce_upgrade(
                 pypi_v,
                 current,
-                _get_install_command(),
                 show_disable_hint=quiet and not matched,
             )
         elif not quiet:
@@ -361,7 +340,6 @@ def maybe_show_cached_banner(settings: Settings) -> None:
         announce_upgrade(
             latest,
             current,
-            "colab update",
             show_disable_hint=not matched,
         )
     if matched:
@@ -382,17 +360,3 @@ def run_background_check() -> None:
         maybe_show_cached_banner(settings)
     else:
         check_for_updates(quiet=True)
-
-
-def self_install() -> None:
-    """Upgrade the CLI in place, detecting uv vs pip."""
-
-    if _is_uv_tool_install():
-        cmd = ["uv", "tool", "install", "-U", PYPI_PACKAGE_NAME]
-    else:
-        cmd = [sys.executable, "-m", "pip", "install", "-U", PYPI_PACKAGE_NAME]
-
-    typer.echo(f"[colab] Running: {' '.join(cmd)}")
-    result = subprocess.run(cmd)
-    if result.returncode != 0:
-        raise typer.Exit(code=result.returncode)

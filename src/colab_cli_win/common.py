@@ -22,10 +22,10 @@ from typing import Optional
 
 import typer
 
-from colab_cli.auth import AuthProvider, get_credentials
-from colab_cli.client import Client, Prod, RuntimeProxyInfo
-from colab_cli.history import HistoryLogger
-from colab_cli.state import (
+from colab_cli_win.auth import AuthProvider, get_credentials
+from colab_cli_win.client import Client, Prod, RuntimeProxyInfo
+from colab_cli_win.history import HistoryLogger
+from colab_cli_win.state import (
     SessionState,
     StateStore,
     SettingsStore,
@@ -135,11 +135,11 @@ class State:
             return self._sessions, self.client.list_assignments()
 
         # Check local store first. If it's empty, we don't necessarily need to hit the backend
-        # unless we are specifically looking for server-side assignments (e.g. 'colab sessions').
+        # unless we are specifically looking for server-side assignments (e.g. 'colab-cli-win sessions').
         local_sessions = self.store.list()
         if not local_sessions:
             self._sessions = {}
-            # We still need to return assignments for 'colab sessions' to work
+            # We still need to return assignments for 'colab-cli-win sessions' to work
             # But we only trigger client creation (and thus auth) if we have to.
             try:
                 assignments = self.client.list_assignments()
@@ -174,7 +174,7 @@ class State:
         local_sessions = self.store.list()
         if not local_sessions:
             typer.echo(
-                "[colab] Error: No active sessions found. Create one with 'colab new'."
+                "[colab] Error: No active sessions found. Create one with 'colab-cli-win new'."
             )
             raise typer.Exit(1)
 
@@ -194,7 +194,7 @@ class State:
             raise typer.Exit(1)
         else:
             typer.echo(
-                "[colab] Error: No active sessions found. Create one with 'colab new'."
+                "[colab] Error: No active sessions found. Create one with 'colab-cli-win new'."
             )
             raise typer.Exit(1)
 
@@ -248,14 +248,14 @@ def setup_logging(log_to_stderr: bool):
     # Its DEBUG output includes stdin replies to the kernel, such as passwords.
     logging.getLogger("jupyter_kernel_client").setLevel(logging.INFO)
 
-    log_dir = os.path.expanduser("~/.config/colab-cli")
+    log_dir = os.path.expanduser("~/.config/colab-cli-win")
     os.makedirs(log_dir, exist_ok=True)
     log_path = os.path.join(log_dir, "colab.log")
     # FileHandler can't set permissions, so create the file owner-only first.
     with contextlib.suppress(OSError):
         open(log_path, "a", opener=private_opener).close()
     make_private(log_path)
-    file_handler = logging.FileHandler(log_path)
+    file_handler = logging.FileHandler(log_path, encoding="utf-8")
     file_handler.setFormatter(_RedactingFormatter(log_format))
     logger.addHandler(file_handler)
 

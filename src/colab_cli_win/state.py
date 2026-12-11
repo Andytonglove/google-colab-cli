@@ -107,20 +107,20 @@ class _LockedFileStore:
             yield None
             return
         with self._rwlock.read_lock():
-            with open(self.path, "r") as f:
+            with open(self.path, "r", encoding="utf-8") as f:
                 yield f
 
     @contextlib.contextmanager
     def _lock_exclusive(self) -> Iterator[IO]:
         with self._rwlock.write_lock():
-            with open(self.path, "a+", opener=private_opener) as f:
+            with open(self.path, "a+", encoding="utf-8", opener=private_opener) as f:
                 yield f
 
 
 class SettingsStore(_LockedFileStore):
     def __init__(self, path: Optional[str] = None):
         if not path:
-            path = os.path.expanduser("~/.config/colab-cli/settings.json")
+            path = os.path.expanduser("~/.config/colab-cli-win/settings.json")
         super().__init__(path)
 
     def load(self) -> Settings:
@@ -144,7 +144,7 @@ class SettingsStore(_LockedFileStore):
 class StateStore(_LockedFileStore):
     def __init__(self, path: Optional[str] = None):
         if not path:
-            path = os.path.expanduser("~/.config/colab-cli/sessions.json")
+            path = os.path.expanduser("~/.config/colab-cli-win/sessions.json")
         super().__init__(path)
 
     def _load_raw(self, f) -> Dict[str, SessionState]:

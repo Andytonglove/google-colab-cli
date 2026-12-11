@@ -12,12 +12,12 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Lifecycle & dispatch guarantees for `colab ssh`.
+"""Lifecycle & dispatch guarantees for `colab-cli-win ssh`.
 
 Complements the unit suite (test_ssh.py), the autocreate/flag suite
 (test_ssh_autocreate.py), and the real-wire suite (test_ssh_wire_contract.py)
 by pinning the command's *lifecycle* contracts -- the same class of guarantees
-test_run.py enforces for `colab run`:
+test_run.py enforces for `colab-cli-win run`:
 
 * A. --rm teardown runs even when the bridge/shell raises (try/finally).
 * B. the ssh/bridge exit code propagates to the process exit code.
@@ -26,7 +26,7 @@ test_run.py enforces for `colab run`:
   connection yet pass the mocked suite -- cf. test_ssh_wire_contract.py).
 * D. auto-create failure aborts before any WebSocket connect (don't burn a VM
   then fail).
-* E. --gpu/--tpu are forwarded verbatim to `colab new` (which owns precedence).
+* E. --gpu/--tpu are forwarded verbatim to `colab-cli-win new` (which owns precedence).
 * F. --rm teardown is idempotent across the signal path and the finally path.
 * G. --proxy-mode --rm stops a *reused* session too, not just an auto-created
   one.
@@ -34,8 +34,8 @@ test_run.py enforces for `colab run`:
 
 from unittest.mock import MagicMock
 
-from colab_cli.cli import app
-from colab_cli.commands import ssh as ssh_module
+from colab_cli_win.cli import app
+from colab_cli_win.commands import ssh as ssh_module
 import pytest
 import typer
 from typer.testing import CliRunner
@@ -73,7 +73,7 @@ def test_proxy_mode_rm_stops_even_if_bridge_raises(mock_common_state, mocker):
     mock_common_state.store.get.return_value = sess
     mock_common_state.resolve_session.return_value = "colab-ephem"
     mocker.patch("signal.signal")
-    stop = mocker.patch("colab_cli.commands.session.stop")
+    stop = mocker.patch("colab_cli_win.commands.session.stop")
     mocker.patch.object(ssh_module, "_resolve_pubkey", return_value="pk")
     mocker.patch.object(ssh_module, "_connect_websocket", return_value=MagicMock())
     mocker.patch.object(
@@ -91,8 +91,8 @@ def test_interactive_rm_stops_even_if_shell_raises(mock_common_state, mocker):
     sess = _make_session("auto-rm")
     mock_common_state.store.list.return_value = {}  # empty -> auto-create
     mock_common_state.store.get.return_value = sess
-    mocker.patch("colab_cli.commands.session.new")
-    stop = mocker.patch("colab_cli.commands.session.stop")
+    mocker.patch("colab_cli_win.commands.session.new")
+    stop = mocker.patch("colab_cli_win.commands.session.stop")
     mocker.patch.object(ssh_module, "_resolve_pubkey", return_value="pk")
     mocker.patch.object(
         ssh_module, "_run_interactive_ssh", side_effect=RuntimeError("boom")
@@ -141,7 +141,7 @@ def test_proxy_select_routes_create_output_to_stderr(mocker, capsys):
     sess = _make_session("newname")
     mocker.patch.object(ssh_module, "_session_exists", return_value=False)
     mocker.patch.object(ssh_module, "_resolve_session", return_value=sess)
-    mocker.patch("colab_cli.commands.session.new")
+    mocker.patch("colab_cli_win.commands.session.new")
 
     s, created = ssh_module._select_proxy_session("newname", "T4", None)
     assert created is True and s is sess
@@ -162,7 +162,7 @@ def test_proxy_bridge_routes_rm_output_to_stderr(mocker, capsys):
     def stop_echo(session=None):
         typer.echo("STOP-MARKER")
 
-    mocker.patch("colab_cli.commands.session.stop", side_effect=stop_echo)
+    mocker.patch("colab_cli_win.commands.session.stop", side_effect=stop_echo)
 
     rc = ssh_module._run_proxy_bridge(sess, None, rm=True)
     assert rc == 0
@@ -176,9 +176,9 @@ def test_proxy_bridge_routes_rm_output_to_stderr(mocker, capsys):
 
 
 def test_proxy_mode_autocreate_failure_skips_connect(mock_common_state, mocker):
-    """A failed `colab new` in --proxy-mode must not proceed to connect."""
+    """A failed `colab-cli-win new` in --proxy-mode must not proceed to connect."""
     mock_common_state.store.get.return_value = None  # session missing
-    mocker.patch("colab_cli.commands.session.new", side_effect=typer.Exit(1))
+    mocker.patch("colab_cli_win.commands.session.new", side_effect=typer.Exit(1))
     connect = mocker.patch.object(ssh_module, "_connect_websocket")
     mocker.patch.object(ssh_module, "_resolve_pubkey", return_value="pk")
 
@@ -188,9 +188,9 @@ def test_proxy_mode_autocreate_failure_skips_connect(mock_common_state, mocker):
 
 
 def test_interactive_autocreate_failure_skips_ssh(mock_common_state, mocker):
-    """A failed `colab new` in interactive mode must not spawn ssh."""
+    """A failed `colab-cli-win new` in interactive mode must not spawn ssh."""
     mock_common_state.store.list.return_value = {}  # empty -> auto-create
-    mocker.patch("colab_cli.commands.session.new", side_effect=typer.Exit(1))
+    mocker.patch("colab_cli_win.commands.session.new", side_effect=typer.Exit(1))
     interactive = mocker.patch.object(ssh_module, "_run_interactive_ssh")
     mocker.patch.object(ssh_module, "_resolve_pubkey", return_value="pk")
 
@@ -199,16 +199,16 @@ def test_interactive_autocreate_failure_skips_ssh(mock_common_state, mocker):
     interactive.assert_not_called()
 
 
-# --- E. --gpu + --tpu are both forwarded to `colab new` ----------------------
+# --- E. --gpu + --tpu are both forwarded to `colab-cli-win new` ----------------------
 
 
 def test_gpu_and_tpu_both_forwarded_to_new(mock_common_state, mocker):
-    """`colab ssh --gpu T4 --tpu v5e1` forwards both to `colab new`, which
+    """`colab-cli-win ssh --gpu T4 --tpu v5e1` forwards both to `colab-cli-win new`, which
     resolves precedence -- SSH does not silently drop either."""
     sess = _make_session("auto")
     mock_common_state.store.list.return_value = {}  # empty -> auto-create
     mock_common_state.store.get.return_value = sess
-    new = mocker.patch("colab_cli.commands.session.new")
+    new = mocker.patch("colab_cli_win.commands.session.new")
     mocker.patch.object(ssh_module, "_resolve_pubkey", return_value="pk")
     mocker.patch.object(ssh_module, "_run_interactive_ssh", return_value=0)
 
@@ -237,7 +237,7 @@ def test_proxy_mode_rm_teardown_idempotent(mock_common_state, mocker):
         side_effect=lambda sig, h: handlers.__setitem__(sig, h),
     )
     mocker.patch("os._exit")  # keep the handler from killing the test process
-    stop = mocker.patch("colab_cli.commands.session.stop")
+    stop = mocker.patch("colab_cli_win.commands.session.stop")
     mocker.patch.object(ssh_module, "_resolve_pubkey", return_value="pk")
     mocker.patch.object(ssh_module, "_connect_websocket", return_value=MagicMock())
 
@@ -263,7 +263,7 @@ def test_proxy_mode_rm_stops_reused_session(mock_common_state, mocker):
     mock_common_state.store.get.return_value = sess  # already exists
     mock_common_state.resolve_session.return_value = "colab"
     mocker.patch("signal.signal")
-    stop = mocker.patch("colab_cli.commands.session.stop")
+    stop = mocker.patch("colab_cli_win.commands.session.stop")
     _patch_proxy(mocker)
 
     result = runner.invoke(app, ["ssh", "--proxy-mode", "-s", "colab", "--rm"])

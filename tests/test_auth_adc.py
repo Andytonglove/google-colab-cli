@@ -18,7 +18,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from colab_cli.auth import AuthProvider, get_credentials
+from colab_cli_win.auth import AuthProvider, get_credentials
 
 
 def test_get_credentials_adc_success(mocker):
@@ -31,7 +31,7 @@ def test_get_credentials_adc_success(mocker):
     mock_default = mocker.patch(
         "google.auth.default", return_value=(mock_creds, "some-project-id")
     )
-    mock_session_cls = mocker.patch("colab_cli.auth.requests.AuthorizedSession")
+    mock_session_cls = mocker.patch("colab_cli_win.auth.requests.AuthorizedSession")
 
     res = get_credentials(provider=AuthProvider.ADC)
 
@@ -50,7 +50,7 @@ def test_get_credentials_adc_default_error_prints_gcloud_and_exits(mocker, capsy
         "google.auth.default",
         side_effect=DefaultCredentialsError("No ADC found"),
     )
-    mock_session_cls = mocker.patch("colab_cli.auth.requests.AuthorizedSession")
+    mock_session_cls = mocker.patch("colab_cli_win.auth.requests.AuthorizedSession")
 
     with pytest.raises(SystemExit) as exc_info:
         get_credentials(provider=AuthProvider.ADC)
@@ -70,9 +70,9 @@ def test_get_credentials_adc_does_not_invoke_other_providers(mocker):
     mock_creds = MagicMock()
     mock_creds.requires_scopes = False
     mocker.patch("google.auth.default", return_value=(mock_creds, None))
-    mocker.patch("colab_cli.auth.requests.AuthorizedSession")
+    mocker.patch("colab_cli_win.auth.requests.AuthorizedSession")
 
-    mock_flow = mocker.patch("colab_cli.auth.InstalledAppFlow")
+    mock_flow = mocker.patch("colab_cli_win.auth.InstalledAppFlow")
 
     get_credentials(provider=AuthProvider.ADC)
 
@@ -87,7 +87,7 @@ def test_get_credentials_adc_requests_required_scopes(mocker):
     mock_default = mocker.patch(
         "google.auth.default", return_value=(mock_creds, "proj")
     )
-    mocker.patch("colab_cli.auth.requests.AuthorizedSession")
+    mocker.patch("colab_cli_win.auth.requests.AuthorizedSession")
 
     get_credentials(provider=AuthProvider.ADC)
 
@@ -108,7 +108,7 @@ def test_get_credentials_adc_reapplies_scopes_for_scopable_creds(mocker):
     mock_creds.requires_scopes = True
     mock_creds.with_scopes.return_value = rescoped
     mocker.patch("google.auth.default", return_value=(mock_creds, "proj"))
-    mock_session_cls = mocker.patch("colab_cli.auth.requests.AuthorizedSession")
+    mock_session_cls = mocker.patch("colab_cli_win.auth.requests.AuthorizedSession")
 
     get_credentials(provider=AuthProvider.ADC)
 
@@ -126,7 +126,7 @@ def test_get_credentials_adc_tolerates_with_scopes_failure(mocker):
     mock_creds.requires_scopes = True
     mock_creds.with_scopes.side_effect = NotImplementedError("user creds")
     mocker.patch("google.auth.default", return_value=(mock_creds, "proj"))
-    mock_session_cls = mocker.patch("colab_cli.auth.requests.AuthorizedSession")
+    mock_session_cls = mocker.patch("colab_cli_win.auth.requests.AuthorizedSession")
 
     # Should not raise.
     get_credentials(provider=AuthProvider.ADC)
@@ -165,7 +165,7 @@ def test_get_credentials_adc_suppresses_quota_project_warning(mocker, recwarn):
         return mock_creds, "proj"
 
     mocker.patch("google.auth.default", side_effect=fake_default)
-    mocker.patch("colab_cli.auth.requests.AuthorizedSession")
+    mocker.patch("colab_cli_win.auth.requests.AuthorizedSession")
 
     get_credentials(provider=AuthProvider.ADC)
 
@@ -196,7 +196,7 @@ def test_get_credentials_adc_does_not_suppress_unrelated_warnings(mocker, recwar
         return mock_creds, "proj"
 
     mocker.patch("google.auth.default", side_effect=fake_default)
-    mocker.patch("colab_cli.auth.requests.AuthorizedSession")
+    mocker.patch("colab_cli_win.auth.requests.AuthorizedSession")
 
     get_credentials(provider=AuthProvider.ADC)
 
@@ -230,7 +230,7 @@ def test_get_credentials_adc_skips_gcloud_project_subprocess(mocker):
 
     mocker.patch("google.auth.default", side_effect=fake_default)
     m_subproc = mocker.patch("subprocess.check_output")
-    mocker.patch("colab_cli.auth.requests.AuthorizedSession")
+    mocker.patch("colab_cli_win.auth.requests.AuthorizedSession")
 
     get_credentials(provider=AuthProvider.ADC)
 

@@ -18,9 +18,9 @@ from unittest.mock import MagicMock
 import pytest
 import typer
 
-from colab_cli.client import ListedAssignment
-from colab_cli.common import State
-from colab_cli.state import SessionState, StateStore
+from colab_cli_win.client import ListedAssignment
+from colab_cli_win.common import State
+from colab_cli_win.state import SessionState, StateStore
 
 
 def _assignment(endpoint, token, expires_in=3600):
@@ -137,12 +137,12 @@ def test_sync_sessions_updates_tokens(real_state):
 def test_state_client_use_public_api_precedence(
     tmp_path, mocker, flag_val, setting_val, expected
 ):
-    from colab_cli.state import Settings, SettingsStore
+    from colab_cli_win.state import Settings, SettingsStore
 
     st = State()
     st._settings_store = SettingsStore(str(tmp_path / "settings.json"))
     st._settings_store.save(Settings(use_public_api=setting_val))
     st.use_public_api = flag_val
-    mocker.patch("colab_cli.common.get_credentials", return_value=MagicMock())
+    mocker.patch("colab_cli_win.common.get_credentials", return_value=MagicMock())
 
     assert st.client.use_public_api is expected

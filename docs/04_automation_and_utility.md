@@ -316,7 +316,7 @@ How each provider supplies the scopes:
 
 -   **Action**: Print the bundled `README.md` or `AGENTS.md` file.
 -   **Implementation**:
-    -   Uses `importlib.resources.files("colab_cli").joinpath(...)` to read the
+    -   Uses `importlib.resources.files("colab_cli_win").joinpath(...)` to read the
         bundled `README.md` (for `colab README`) or `AGENTS.md` (for `colab AGENT`)
         from the package resources.
     -   The files are bundled into the package via Hatchling's `force-include`

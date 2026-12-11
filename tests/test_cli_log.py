@@ -15,15 +15,15 @@
 import sys
 import pytest
 from unittest.mock import patch
-from colab_cli.cli import main
+from colab_cli_win.cli import main
 
 
 def test_cli_log_list():
     with patch.object(sys, "argv", ["colab", "log"]):
-        with patch("colab_cli.commands.utility.state") as mock_state:
+        with patch("colab_cli_win.commands.utility.state") as mock_state:
             mock_state.history.list_sessions.return_value = ["s1"]
 
-            with patch("colab_cli.commands.utility.typer.echo") as mock_print:
+            with patch("colab_cli_win.commands.utility.typer.echo") as mock_print:
                 with pytest.raises(SystemExit) as exitinfo:
                     main()
                 assert exitinfo.value.code == 0
@@ -32,7 +32,7 @@ def test_cli_log_list():
 
 def test_cli_log_show():
     with patch.object(sys, "argv", ["colab", "log", "-s", "s1"]):
-        with patch("colab_cli.commands.utility.state") as mock_state:
+        with patch("colab_cli_win.commands.utility.state") as mock_state:
             mock_state.history.get_history.return_value = [
                 {
                     "timestamp": "2026-03-23T12:00:00.000000+00:00",
@@ -41,7 +41,7 @@ def test_cli_log_show():
                 }
             ]
 
-            with patch("colab_cli.commands.utility.typer.echo") as mock_print:
+            with patch("colab_cli_win.commands.utility.typer.echo") as mock_print:
                 with pytest.raises(SystemExit) as exitinfo:
                     main()
                 assert exitinfo.value.code == 0
@@ -56,7 +56,7 @@ def test_cli_log_show_filter():
     with patch.object(
         sys, "argv", ["colab", "log", "-s", "s1", "-t", "file_operation"]
     ):
-        with patch("colab_cli.commands.utility.state") as mock_state:
+        with patch("colab_cli_win.commands.utility.state") as mock_state:
             mock_state.history.get_history.return_value = [
                 {
                     "timestamp": "2026-03-23T12:00:00.000000+00:00",
@@ -71,7 +71,7 @@ def test_cli_log_show_filter():
                 },
             ]
 
-            with patch("colab_cli.commands.utility.typer.echo") as mock_print:
+            with patch("colab_cli_win.commands.utility.typer.echo") as mock_print:
                 with pytest.raises(SystemExit) as exitinfo:
                     main()
                 assert exitinfo.value.code == 0
@@ -83,8 +83,8 @@ def test_cli_log_show_filter():
 
 def test_cli_log_export():
     with patch.object(sys, "argv", ["colab", "log", "-s", "s1", "-o", "test.ipynb"]):
-        with patch("colab_cli.commands.utility.state") as mock_state:
-            with patch("colab_cli.converter.export_history") as mock_export:
+        with patch("colab_cli_win.commands.utility.state") as mock_state:
+            with patch("colab_cli_win.converter.export_history") as mock_export:
                 mock_state.history.get_history.return_value = [
                     {"event_type": "execution"}
                 ]

@@ -57,13 +57,13 @@ PUBLIC_SCOPES = [
 ]
 
 
-KEYRING_SERVICE_NAME = "google-colab-cli"
+KEYRING_SERVICE_NAME = "colab-cli-win"
 KEYRING_USERNAME = "oauth_token"
 KEYRING_TIMEOUT_SECONDS = 30.0
 
 # Plaintext token location used before tokens moved to the keyring. Read once
 # to migrate existing users, then deleted after a successful keyring write.
-LEGACY_TOKEN_PATH = os.path.expanduser("~/.config/colab-cli/token.json")
+LEGACY_TOKEN_PATH = os.path.expanduser("~/.config/colab-cli-win/token.json")
 
 
 def _run_with_timeout(
@@ -259,7 +259,7 @@ def clear_oauth_token() -> bool:
 #
 # The landing page below is registered to Google's cloud-SDK OAuth client
 # (`764086051850-...`), which is also the client shipped in
-# `colab_cli/oauth_config.json`; reusing another client id with this redirect
+# `colab_cli_win/oauth_config.json`; reusing another client id with this redirect
 # yields `redirect_uri_mismatch`.
 REMOTE_REDIRECT_URI = "https://sdk.cloud.google.com/applicationdefaultauthcode.html"
 
@@ -296,14 +296,14 @@ def _get_google_auth_credentials(config_path: str) -> Credentials:
     """
     client_config = None
     if os.path.exists(config_path):
-        with open(config_path, "r") as f:
+        with open(config_path, "r", encoding="utf-8-sig") as f:
             client_config = json.load(f)
     else:
         # Last resort: try inlined config
         try:
-            config_resource = resources.files("colab_cli").joinpath("oauth_config.json")
+            config_resource = resources.files("colab_cli_win").joinpath("oauth_config.json")
             if config_resource.is_file():
-                client_config = json.loads(config_resource.read_text())
+                client_config = json.loads(config_resource.read_text(encoding="utf-8"))
         except Exception as e:
             logger.debug(f"Failed to load inlined config: {e}")
 

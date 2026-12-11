@@ -17,9 +17,9 @@ from typing import Optional
 import typer
 from typing_extensions import Annotated
 
-from colab_cli import auto_update
-from colab_cli.auto_update import get_app_version
-from colab_cli.common import state
+from colab_cli_win import auto_update
+from colab_cli_win.auto_update import get_app_version
+from colab_cli_win.common import state
 
 
 def pay():
@@ -54,7 +54,7 @@ def url(
             help=(
                 "After printing the URL, also open it in the system browser. "
                 "Off by default so the command remains pipeable "
-                "(e.g. `colab url -s s1 | xclip`)."
+                "(e.g. `colab-cli-win url -s s1 | xclip`)."
             ),
         ),
     ] = False,
@@ -84,10 +84,10 @@ def url(
     automatically.
     """
     # Imported here (not at module top) to mirror the lazy-state pattern used
-    # elsewhere in this module and avoid a circular import via colab_cli.common.
+    # elsewhere in this module and avoid a circular import via colab_cli_win.common.
     from urllib.parse import quote
 
-    from colab_cli.common import state
+    from colab_cli_win.common import state
 
     name = state.resolve_session(session)
     s = state.store.get(name)
@@ -117,7 +117,7 @@ def url(
     )
 
     # Print the URL on its own line with no `[colab]` prefix so the output
-    # is pipeable (`colab url -s s1 | xclip`, etc.).
+    # is pipeable (`colab-cli-win url -s s1 | xclip`, etc.).
     typer.echo(connect_url)
 
     if open_browser:
@@ -181,7 +181,7 @@ def log(
         events = events[-lines:]
 
     if output:
-        from colab_cli.converter import export_history
+        from colab_cli_win.converter import export_history
 
         export_history(events, session, output)
     else:
@@ -217,15 +217,15 @@ def whoami():
     missing scope or a token whose `email` doesn't match what you
     expected.
 
-    Hidden from `colab --help` because end users shouldn't need it; reach
-    it via `colab whoami --help` or by knowing the name.
+    Hidden from `colab-cli-win --help` because end users shouldn't need it; reach
+    it via `colab-cli-win whoami --help` or by knowing the name.
     """
     import json
     import urllib.error
     import urllib.parse
     import urllib.request
 
-    from colab_cli.auth import get_credentials
+    from colab_cli_win.auth import get_credentials
 
     provider = state.auth_provider
 
@@ -311,33 +311,17 @@ def version_command():
 
 def update_command(
     install: Annotated[
-        bool,
-        typer.Option(
-            "--install",
-            help=(
-                "After checking, run 'pip install -U google-colab-cli' to "
-                "upgrade the CLI in place. No-op if already up to date. "
-                "Linux and macOS only."
-            ),
-        ),
+        bool, typer.Option("--install", help="Report local upgrade instructions.")
     ] = False,
 ):
-    """Check for latest version and print if an update is available"""
-    latest = auto_update.check_for_updates(quiet=False)
-    if not install:
-        return
-
-    if not auto_update.is_self_install_supported():
+    """Check for a newer upstream release."""
+    if install:
         typer.echo(
-            "[colab] '--install' self-install is only supported on Linux and macOS.",
+            "Install a rebuilt colab-cli-win wheel to upgrade this local distribution.",
             err=True,
         )
         raise typer.Exit(code=1)
-
-    if not auto_update._is_newer(latest, auto_update.get_app_version()):
-        return
-
-    auto_update.self_install()
+    auto_update.check_for_updates(quiet=False)
 
 
 def _print_resource(filename: str) -> None:
@@ -347,7 +331,7 @@ def _print_resource(filename: str) -> None:
     content = None
     try:
         # Try reading from package resources
-        ref = importlib.resources.files("colab_cli").joinpath(filename)
+        ref = importlib.resources.files("colab_cli_win").joinpath(filename)
         if ref.is_file():
             content = ref.read_text(encoding="utf-8")
     except Exception:
@@ -384,7 +368,7 @@ def skill():
 
 def test_public_api():
     """Probe and cache whether active credentials can access the Public and Tunnel APIs."""
-    from colab_cli.common import state
+    from colab_cli_win.common import state
 
     pub_ok, tun_ok = state.client.check_api_access()
     typer.echo(
@@ -403,8 +387,8 @@ def logout():
     """
     import logging
 
-    from colab_cli.auth import AuthProvider, clear_oauth_token
-    from colab_cli.common import state
+    from colab_cli_win.auth import AuthProvider, clear_oauth_token
+    from colab_cli_win.common import state
 
     if state.auth_provider == AuthProvider.ADC:
         typer.echo(
@@ -466,8 +450,8 @@ def register(app: typer.Typer):
     app.command(name="url")(url)
     app.command(name="version")(version_command)
     app.command(name="update")(update_command)
-    # Developer-only debugging aid; hidden from `colab --help` but still
-    # reachable via `colab whoami` / `colab whoami --help`.
+    # Developer-only debugging aid; hidden from `colab-cli-win --help` but still
+    # reachable via `colab-cli-win whoami` / `colab-cli-win whoami --help`.
     app.command(name="whoami", hidden=True)(whoami)
     app.command(name="test-public-api", hidden=True)(test_public_api)
     app.command(name="readme")(readme)

@@ -21,7 +21,7 @@ from mock_kernel import (
     stdout_message,
 )
 
-from colab_cli.runtime import ColabRuntime
+from colab_cli_win.runtime import ColabRuntime
 
 
 @pytest.fixture

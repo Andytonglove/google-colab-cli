@@ -24,7 +24,7 @@ from mock_kernel import (
     stdout_message,
 )
 
-from colab_cli.runtime import ColabRuntime
+from colab_cli_win.runtime import ColabRuntime
 
 
 def test_colab_runtime_kernel_client():
@@ -67,8 +67,8 @@ def test_colab_runtime_kernel_client():
 def test_colab_runtime_kernel_client_jupyterclient_fallback():
     """PyPI jupyter-kernel-client>=1.0 renamed KernelClient to
     JupyterKernelClient. Runtime must fall back to it instead of raising
-    AttributeError (breaks `colab exec` on `uv tool install google-colab-cli`)."""
-    import colab_cli.runtime as runtime_mod
+    AttributeError (breaks `colab-cli-win exec` on `uv tool install google-colab-cli`)."""
+    import colab_cli_win.runtime as runtime_mod
 
     real_colab = getattr(jupyter_kernel_client, "ColabKernelClient", None)
     real_legacy = getattr(jupyter_kernel_client, "KernelClient", None)
@@ -233,7 +233,7 @@ def test_colab_runtime_stdin_logging():
         "outputs": [{"text": stdin_hook("Enter something: ")}]
     }
 
-    with patch("colab_cli.runtime.input", return_value="user input"):
+    with patch("colab_cli_win.runtime.input", return_value="user input"):
         outputs = runtime.execute_code("code", allow_stdin=True)
 
     assert outputs == [{"text": "user input"}]

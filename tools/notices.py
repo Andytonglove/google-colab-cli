@@ -34,7 +34,7 @@ from packaging.version import InvalidVersion, Version
 import typer
 from typing_extensions import Annotated
 
-from colab_cli.auto_update import (
+from colab_cli_win.auto_update import (
     MAX_NOTICE_LENGTH,
     MAX_NOTICES,
     _ANSI_ESCAPE_RE,
@@ -42,7 +42,7 @@ from colab_cli.auto_update import (
     announce_notices,
     matching_notices,
 )
-from colab_cli.state import UpdateNotice
+from colab_cli_win.state import UpdateNotice
 
 TAG_NAME = "notices"
 TAG_REF = f"refs/tags/{TAG_NAME}"

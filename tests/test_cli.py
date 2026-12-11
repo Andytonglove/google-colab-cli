@@ -23,17 +23,17 @@ import requests
 import typer
 from typer.testing import CliRunner
 
-from colab_cli.auth import AuthProvider
-from colab_cli.cli import app
-from colab_cli.state import SessionState, Settings
-from colab_cli.client import (
+from colab_cli_win.auth import AuthProvider
+from colab_cli_win.cli import app
+from colab_cli_win.state import SessionState, Settings
+from colab_cli_win.client import (
     Assignment,
     ColabRequestError,
     PostAssignmentResponse,
     RuntimeProxyInfo,
     TooManyAssignmentsError,
 )
-from colab_cli.consumption import ConsumptionUserInfo
+from colab_cli_win.consumption import ConsumptionUserInfo
 
 runner = CliRunner()
 
@@ -308,7 +308,7 @@ def test_cli_new_high_mem(mock_client, mock_store):
 
     mock_client.assign.assert_called_once()
     _, kwargs = mock_client.assign.call_args
-    from colab_cli.client import Shape
+    from colab_cli_win.client import Shape
 
     assert kwargs["shape"] == Shape.HIGH_RAM
 
@@ -364,8 +364,8 @@ def test_cli_stop_missing_session(mock_client, mock_store, mock_common_state):
 
 
 def test_cli_stop_pruned_session_exits_nonzero(tmp_path, mocker):
-    from colab_cli.common import State
-    from colab_cli.state import SessionState, StateStore
+    from colab_cli_win.common import State
+    from colab_cli_win.state import SessionState, StateStore
 
     config_file = str(tmp_path / "sessions.json")
     real_state = State()
@@ -375,9 +375,9 @@ def test_cli_stop_pruned_session_exits_nonzero(tmp_path, mocker):
     StateStore(config_file).add(
         SessionState(name="stale", token="tok", url="https://url", endpoint="ep1")
     )
-    mocker.patch("colab_cli.common.state", real_state)
-    mocker.patch("colab_cli.cli.state", real_state)
-    mocker.patch("colab_cli.auto_update.run_background_check")
+    mocker.patch("colab_cli_win.common.state", real_state)
+    mocker.patch("colab_cli_win.cli.state", real_state)
+    mocker.patch("colab_cli_win.auto_update.run_background_check")
 
     result = runner.invoke(app, ["--config", config_file, "stop", "-s", "stale"])
 
@@ -404,8 +404,8 @@ def test_cli_stop_orphaned_session_by_endpoint(
 
 
 def test_cli_stop_by_endpoint_removes_matching_local_record(tmp_path, mocker):
-    from colab_cli.common import State
-    from colab_cli.state import SessionState, StateStore
+    from colab_cli_win.common import State
+    from colab_cli_win.state import SessionState, StateStore
 
     config_file = str(tmp_path / "sessions.json")
     real_state = State()
@@ -415,9 +415,9 @@ def test_cli_stop_by_endpoint_removes_matching_local_record(tmp_path, mocker):
     StateStore(config_file).add(
         SessionState(name="demo", token="tok", url="https://url", endpoint="ep-123")
     )
-    mocker.patch("colab_cli.common.state", real_state)
-    mocker.patch("colab_cli.cli.state", real_state)
-    mocker.patch("colab_cli.auto_update.run_background_check")
+    mocker.patch("colab_cli_win.common.state", real_state)
+    mocker.patch("colab_cli_win.cli.state", real_state)
+    mocker.patch("colab_cli_win.auto_update.run_background_check")
 
     result = runner.invoke(app, ["--config", config_file, "stop", "-s", "ep-123"])
 
@@ -509,10 +509,10 @@ def test_cli_new_no_name(mock_client, mock_store):
 
 
 def test_cli_new_default_is_cpu(mock_client, mock_store):
-    """`colab new` with no flags must request a CPU runtime (no accelerator).
+    """`colab-cli-win new` with no flags must request a CPU runtime (no accelerator).
     A GPU/TPU should only be requested when --gpu or --tpu is explicitly set.
     """
-    from colab_cli.client import Accelerator, Variant
+    from colab_cli_win.client import Accelerator, Variant
 
     mock_res = MagicMock()
     mock_res.__class__ = PostAssignmentResponse
@@ -557,12 +557,12 @@ def _extract_command_names(help_output: str) -> list[str]:
             continue
         if in_commands:
             stripped = line.strip()
-            if stripped.startswith("╰") or stripped.startswith("`"):
+            if stripped.startswith(("╰", "└", "`")):
                 break
             # Lines look like:  "│ help        Show help for a command. │"
             # Strip the rich box characters.
-            inner = stripped.strip("│").strip()
-            if not inner:
+            inner = stripped.strip("│|").removeprefix(" ")
+            if not inner or inner[0].isspace():
                 continue
             tok = inner.split()[0]
             names.append(tok)
@@ -570,7 +570,7 @@ def _extract_command_names(help_output: str) -> list[str]:
 
 
 def test_cli_help_commands_sorted_alphabetically():
-    """`colab --help` should list subcommands in alphabetical order so that
+    """`colab-cli-win --help` should list subcommands in alphabetical order so that
     users (and docs) can find them deterministically."""
     result = runner.invoke(app, ["--help"])
     assert result.exit_code == 0
@@ -583,14 +583,14 @@ def test_cli_help_commands_sorted_alphabetically():
 
 
 def test_cli_help_subcommand_commands_sorted_alphabetically():
-    """`colab help` (the help subcommand, no argument) should also list
+    """`colab-cli-win help` (the help subcommand, no argument) should also list
     subcommands alphabetically — it shares the parent group's renderer."""
     result = runner.invoke(app, ["help"])
     assert result.exit_code == 0
     names = _extract_command_names(result.output)
     assert names, f"Could not parse command names from help output:\n{result.output}"
     assert names == sorted(names), (
-        f"`colab help` commands are not alphabetically sorted.\nGot:    {names}\n"
+        f"`colab-cli-win help` commands are not alphabetically sorted.\nGot:    {names}\n"
         f"Wanted: {sorted(names)}"
     )
 
@@ -616,7 +616,7 @@ def test_cli_console_removed():
     assert "No such command" in result.output, result.output
 
 
-@patch("colab_cli.commands.files.ContentsClient")
+@patch("colab_cli_win.commands.files.ContentsClient")
 def test_cli_ls(mock_contents_class, mock_store, mock_common_state):
     mock_session_state = MagicMock()
     mock_store.get.return_value = mock_session_state
@@ -638,7 +638,7 @@ def test_cli_ls(mock_contents_class, mock_store, mock_common_state):
     assert "b_file" in result.output
 
 
-@patch("colab_cli.commands.files.ContentsClient")
+@patch("colab_cli_win.commands.files.ContentsClient")
 def test_cli_rm(mock_contents_class, mock_store, mock_common_state):
     mock_session_state = MagicMock()
     mock_store.get.return_value = mock_session_state
@@ -651,8 +651,8 @@ def test_cli_rm(mock_contents_class, mock_store, mock_common_state):
     assert "Deleted content/file.txt" in result.output
 
 
-@patch("colab_cli.commands.files.os.path.isfile")
-@patch("colab_cli.commands.files.ContentsClient")
+@patch("colab_cli_win.commands.files.os.path.isfile")
+@patch("colab_cli_win.commands.files.ContentsClient")
 def test_cli_upload(mock_contents_class, mock_isfile, mock_store, mock_common_state):
     mock_session_state = MagicMock()
     mock_store.get.return_value = mock_session_state
@@ -668,7 +668,7 @@ def test_cli_upload(mock_contents_class, mock_isfile, mock_store, mock_common_st
     assert "Uploaded 'local.txt' to 'remote.txt'" in result.output
 
 
-@patch("colab_cli.commands.files.ContentsClient")
+@patch("colab_cli_win.commands.files.ContentsClient")
 def test_cli_download(mock_contents_class, mock_store, mock_common_state):
     mock_session_state = MagicMock()
     mock_store.get.return_value = mock_session_state
@@ -683,7 +683,7 @@ def test_cli_download(mock_contents_class, mock_store, mock_common_state):
     assert "Downloaded 'remote.txt' to 'local.txt'" in result.output
 
 
-@patch("colab_cli.commands.files.ContentsClient")
+@patch("colab_cli_win.commands.files.ContentsClient")
 @patch("click.edit")
 def test_cli_edit_no_changes(
     mock_edit, mock_contents_class, mock_store, mock_common_state
@@ -707,7 +707,7 @@ def test_cli_edit_no_changes(
     assert "No changes made to 'remote.txt'" in result.output
 
 
-@patch("colab_cli.commands.files.ContentsClient")
+@patch("colab_cli_win.commands.files.ContentsClient")
 @patch("click.edit")
 def test_cli_edit_with_changes(
     mock_edit, mock_contents_class, mock_store, mock_common_state
@@ -774,7 +774,7 @@ def test_cli_new_400_without_accelerator_propagates(mock_client, mock_store):
     """
     mock_client.assign.side_effect = _make_400_error()
 
-    # Default `colab new` requests CPU (no --gpu, no --tpu).
+    # Default `colab-cli-win new` requests CPU (no --gpu, no --tpu).
     result = runner.invoke(app, ["new"])
 
     assert result.exit_code != 0
@@ -843,7 +843,7 @@ def test_cli_new_transient_http_error_shows_friendly_error(
     assert "G4" in result.output
     assert "https://colab.research.google.com/" in result.output
     assert "terms of service" in result.output.lower()
-    assert "colab sessions" in result.output
+    assert "colab-cli-win sessions" in result.output
     mock_store.add.assert_not_called()
 
 
@@ -872,7 +872,7 @@ def test_cli_new_read_timeout_shows_friendly_error(mock_client, mock_store):
     assert isinstance(result.exception, SystemExit)
     assert "timed out" in result.output.lower()
     assert "A100" in result.output
-    assert "colab sessions" in result.output
+    assert "colab-cli-win sessions" in result.output
     assert "COLAB_CLI_REQUEST_TIMEOUT" in result.output
     mock_store.add.assert_not_called()
 
@@ -889,7 +889,7 @@ def test_cli_new_read_timeout_shows_friendly_error(mock_client, mock_store):
     ],
 )
 def test_cli_public_api_flag_and_env(args, env, expected):
-    from colab_cli import cli
+    from colab_cli_win import cli
 
     result = runner.invoke(app, args, env=env)
     assert result.exit_code == 0
@@ -910,17 +910,17 @@ def test_cli_public_api_flag_and_env(args, env, expected):
 def test_cli_public_api_respects_settings_json(
     tmp_path, mocker, setting_val, args, env, expected
 ):
-    from colab_cli.common import State
-    from colab_cli.state import SettingsStore
+    from colab_cli_win.common import State
+    from colab_cli_win.state import SettingsStore
 
     real_state = State()
     real_state._settings_store = SettingsStore(str(tmp_path / "settings.json"))
     real_state._settings_store.save(Settings(use_public_api=setting_val))
-    mocker.patch("colab_cli.common.state", real_state)
-    mocker.patch("colab_cli.cli.state", real_state)
-    mocker.patch("colab_cli.common.get_credentials", return_value=MagicMock())
-    mocker.patch("colab_cli.client.Client.list_assignments", return_value=[])
-    mocker.patch("colab_cli.auto_update.run_background_check")
+    mocker.patch("colab_cli_win.common.state", real_state)
+    mocker.patch("colab_cli_win.cli.state", real_state)
+    mocker.patch("colab_cli_win.common.get_credentials", return_value=MagicMock())
+    mocker.patch("colab_cli_win.client.Client.list_assignments", return_value=[])
+    mocker.patch("colab_cli_win.auto_update.run_background_check")
 
     config_file = str(tmp_path / "sessions.json")
     result = runner.invoke(app, ["--config", config_file, *args], env=env)
@@ -946,9 +946,9 @@ def test_cli_test_public_api_hidden_and_reports_status(mock_common_state):
 def test_cli_logout_removes_token(mock_common_state, mock_store, mocker):
     mock_store.list.return_value = {}
     mock_common_state.settings_store.load.return_value = Settings()
-    m_clear = mocker.patch("colab_cli.auth.clear_oauth_token", return_value=True)
-    m_creds = mocker.patch("colab_cli.auth.get_credentials")
-    m_update = mocker.patch("colab_cli.auto_update.run_background_check")
+    m_clear = mocker.patch("colab_cli_win.auth.clear_oauth_token", return_value=True)
+    m_creds = mocker.patch("colab_cli_win.auth.get_credentials")
+    m_update = mocker.patch("colab_cli_win.auto_update.run_background_check")
 
     res = runner.invoke(app, ["logout"])
 
@@ -962,7 +962,7 @@ def test_cli_logout_removes_token(mock_common_state, mock_store, mocker):
 def test_cli_logout_already_logged_out(mock_common_state, mock_store, mocker):
     mock_store.list.return_value = {}
     mock_common_state.settings_store.load.return_value = Settings()
-    m_clear = mocker.patch("colab_cli.auth.clear_oauth_token", return_value=False)
+    m_clear = mocker.patch("colab_cli_win.auth.clear_oauth_token", return_value=False)
 
     res = runner.invoke(app, ["logout"])
 
@@ -983,7 +983,7 @@ def test_cli_logout_invalidates_session_tokens_and_warns(
     )
     mock_store.list.return_value = {"s1": sess}
     mock_common_state.settings_store.load.return_value = Settings()
-    mocker.patch("colab_cli.auth.clear_oauth_token", return_value=True)
+    mocker.patch("colab_cli_win.auth.clear_oauth_token", return_value=True)
 
     res = runner.invoke(app, ["logout"])
 
@@ -1002,7 +1002,7 @@ def test_cli_logout_resets_cached_api_capabilities(
     mock_store.list.return_value = {}
     settings = Settings(public_api_supported=True, tunnel_api_supported=False)
     mock_common_state.settings_store.load.return_value = settings
-    mocker.patch("colab_cli.auth.clear_oauth_token", return_value=True)
+    mocker.patch("colab_cli_win.auth.clear_oauth_token", return_value=True)
 
     res = runner.invoke(app, ["logout"])
 
@@ -1017,7 +1017,7 @@ def test_cli_logout_store_error_warns_without_crashing(
 ):
     mock_store.list.side_effect = TimeoutError("lock timeout")
     mock_common_state.settings_store.load.return_value = Settings()
-    mocker.patch("colab_cli.auth.clear_oauth_token", return_value=True)
+    mocker.patch("colab_cli_win.auth.clear_oauth_token", return_value=True)
 
     res = runner.invoke(app, ["logout"])
 
@@ -1028,7 +1028,7 @@ def test_cli_logout_store_error_warns_without_crashing(
 
 def test_cli_logout_keyring_error_exits_nonzero(mock_common_state, mock_store, mocker):
     mock_store.list.return_value = {}
-    mocker.patch("colab_cli.auth.clear_oauth_token", side_effect=KeyringError("denied"))
+    mocker.patch("colab_cli_win.auth.clear_oauth_token", side_effect=KeyringError("denied"))
 
     res = runner.invoke(app, ["logout"])
 
@@ -1037,8 +1037,8 @@ def test_cli_logout_keyring_error_exits_nonzero(mock_common_state, mock_store, m
 
 
 def test_cli_logout_adc_prints_gcloud_hint(mock_common_state, mocker):
-    mocker.patch("colab_cli.cli.state", mock_common_state)
-    m_clear = mocker.patch("colab_cli.auth.clear_oauth_token")
+    mocker.patch("colab_cli_win.cli.state", mock_common_state)
+    m_clear = mocker.patch("colab_cli_win.auth.clear_oauth_token")
 
     res = runner.invoke(app, ["--auth", "adc", "logout"])
 

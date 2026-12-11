@@ -16,7 +16,7 @@ from unittest.mock import patch, mock_open, MagicMock
 from typer.testing import CliRunner
 import pytest
 
-from colab_cli.cli import app
+from colab_cli_win.cli import app
 
 runner = CliRunner()
 
@@ -42,7 +42,7 @@ def test_readme_from_resources(mock_resources):
     result = runner.invoke(app, ["README"])
     assert result.exit_code == 0
     assert result.output.strip() == "Fake README content"
-    mock_resources.assert_called_once_with("colab_cli")
+    mock_resources.assert_called_once_with("colab_cli_win")
     mock_resources.return_value.joinpath.assert_called_with("README.md")
 
 
@@ -61,7 +61,7 @@ def test_skill_from_resources(mock_resources):
     result = runner.invoke(app, ["SKILL"])
     assert result.exit_code == 0
     assert result.output.strip() == "Fake SKILL content"
-    mock_resources.assert_called_once_with("colab_cli")
+    mock_resources.assert_called_once_with("colab_cli_win")
     mock_resources.return_value.joinpath.assert_called_with("SKILL.md")
 
 

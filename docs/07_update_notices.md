@@ -1,5 +1,7 @@
 ---
 log:
+2026-12-12: The local Windows package checks upstream releases for information. Install a rebuilt local wheel to upgrade; the registry self-installer is disabled.
+
 2026-11-23: Initial design and maintainer workflow documentation for standalone version-gated update notices (`refs/tags/notices` on GitHub CDN) and the `tools/notices.py` management script.
 ---
 

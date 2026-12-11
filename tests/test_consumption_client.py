@@ -17,8 +17,8 @@ import json
 import pytest
 from unittest.mock import MagicMock
 
-from colab_cli.client import Client, Prod
-from colab_cli.consumption import format_consumption_status
+from colab_cli_win.client import Client, Prod
+from colab_cli_win.consumption import format_consumption_status
 
 
 @pytest.fixture

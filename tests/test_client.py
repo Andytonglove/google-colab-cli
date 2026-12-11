@@ -19,7 +19,7 @@ from unittest.mock import MagicMock
 import pytest
 import requests
 
-from colab_cli.client import (
+from colab_cli_win.client import (
     Accelerator,
     Assignment,
     Client,
@@ -511,7 +511,7 @@ def test_public_models_connection_info_and_operation():
 
 
 def test_check_api_access_caches_results(tmp_path, mock_session):
-    from colab_cli.state import SettingsStore
+    from colab_cli_win.state import SettingsStore
 
     store = SettingsStore(str(tmp_path / "settings.json"))
     c = Client(Prod(), mock_session, settings_store=store)
@@ -530,7 +530,7 @@ def test_check_api_access_caches_results(tmp_path, mock_session):
 
 
 def test_issue_request_auth_error_uses_cached_support_for_hint(tmp_path, mock_session):
-    from colab_cli.state import Settings, SettingsStore
+    from colab_cli_win.state import Settings, SettingsStore
 
     store = SettingsStore(str(tmp_path / "settings.json"))
     store.save(Settings(public_api_supported=True, tunnel_api_supported=True))

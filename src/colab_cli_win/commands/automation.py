@@ -21,10 +21,10 @@ import typer
 from rich.console import Console
 from typing_extensions import Annotated
 
-from colab_cli.runtime import ColabRuntime
-from colab_cli.contents import ContentsClient
-from colab_cli.auth import get_credentials
-from colab_cli.utils import get_status_code, open_url_in_browser, render_display_data
+from colab_cli_win.runtime import ColabRuntime
+from colab_cli_win.contents import ContentsClient
+from colab_cli_win.auth import get_credentials
+from colab_cli_win.utils import get_status_code, open_url_in_browser, render_display_data
 
 _console = Console()
 
@@ -74,7 +74,7 @@ def drive_propagation_failure_message(status: Optional[int], data: dict) -> str:
     if isinstance(detail, str) and detail.strip():
         lines.append(f"[colab] Server said: {detail.strip()[:300]}")
     lines.append("[colab] If the browser showed an account chooser, re-run the command")
-    lines.append("[colab] and select the account reported by `colab whoami`. Approving")
+    lines.append("[colab] and select the account reported by `colab-cli-win whoami`. Approving")
     lines.append(
         "[colab] Drive access as a different Google account makes propagation fail"
     )
@@ -125,7 +125,7 @@ def run_automation(
     path: str = None,
     timeout: Optional[float] = None,
 ):
-    from colab_cli.common import state
+    from colab_cli_win.common import state
 
     s = state.get_session(name)
     runtime = ColabRuntime(s.url, s.token, session_name=s.name, history=state.history)
@@ -280,7 +280,7 @@ def auth(
     ] = None,
 ):
     """Authenticate with Google on the VM"""
-    from colab_cli.common import state
+    from colab_cli_win.common import state
 
     name = state.resolve_session(session)
     code = "import os\nos.environ['USE_AUTH_EPHEM'] = '0'\nfrom google.colab import auth\nauth.authenticate_user()"
@@ -301,7 +301,7 @@ def drivemount(
     path: Annotated[str, typer.Argument(help="Mount path")] = "/content/drive",
 ):
     """Mount Google Drive at path"""
-    from colab_cli.common import state
+    from colab_cli_win.common import state
 
     name = state.resolve_session(session)
     code = f"from google.colab import drive\ndrive.mount('{path}')"
@@ -328,7 +328,7 @@ def install(
     ] = None,
 ):
     """Install python packages on the VM"""
-    from colab_cli.common import state
+    from colab_cli_win.common import state
 
     name = state.resolve_session(session)
     if not packages and not requirement:

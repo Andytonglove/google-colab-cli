@@ -17,11 +17,11 @@ import json
 import os
 from typing import Any, Dict, List
 
-from colab_cli.state import make_private, private_opener
+from colab_cli_win.state import make_private, private_opener
 
 
 class HistoryLogger:
-    def __init__(self, log_dir: str = "~/.config/colab-cli/history"):
+    def __init__(self, log_dir: str = "~/.config/colab-cli-win/history"):
         self.log_dir = os.path.expanduser(log_dir)
         os.makedirs(self.log_dir, exist_ok=True)
         for session_name in self.list_sessions():

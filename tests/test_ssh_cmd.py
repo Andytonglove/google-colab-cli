@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""`colab ssh -- CMD`: run one command on an existing runtime over ssh.
+"""`colab-cli-win ssh -- CMD`: run one command on an existing runtime over ssh.
 
 CMD is forwarded verbatim, stdout stays clean, neither the command nor its
 ProxyCommand child creates a runtime, and a PTY is requested only when stdin
@@ -25,10 +25,10 @@ import sys
 from unittest.mock import MagicMock
 from urllib.parse import parse_qs, urlparse
 
-from colab_cli.cli import app
-from colab_cli.commands import execution
-from colab_cli.commands import ssh as ssh_module
-from colab_cli.common import State
+from colab_cli_win.cli import app
+from colab_cli_win.commands import execution
+from colab_cli_win.commands import ssh as ssh_module
+from colab_cli_win.common import State
 import pytest
 from typer.testing import CliRunner
 
@@ -121,7 +121,7 @@ def test_ssh_cmd_session_lookup_stays_off_stdout(
 ):
     if not listed:
         one_session.store.list.return_value = {}
-    new = mocker.patch("colab_cli.commands.session.new")
+    new = mocker.patch("colab_cli_win.commands.session.new")
     mocker.patch("subprocess.call", return_value=0)
     result = runner.invoke(app, ["ssh", "--", "echo", "hi"])
     assert result.exit_code == code
@@ -150,7 +150,7 @@ def test_ssh_cmd_proxy_child_tags_handshake_with_cmd_mode(mocker):
 
 def test_ssh_cmd_proxy_child_never_creates_session(one_session, mocker):
     one_session.store.get.return_value = None
-    new = mocker.patch("colab_cli.commands.session.new")
+    new = mocker.patch("colab_cli_win.commands.session.new")
     connect = mocker.patch("websocket.WebSocket.connect")
     proxy_command = ssh_module._proxy_command(
         _make_session(), None, ssh_module._CMD_SSH_MODE
@@ -166,7 +166,7 @@ def test_ssh_cmd_proxy_child_never_creates_session(one_session, mocker):
 
 def test_ssh_cmd_with_closed_stdio_runs_without_pty(mocker):
     mocker.patch.object(execution, "sys", MagicMock(stdin=None, stdout=None))
-    check = mocker.patch("colab_cli.auto_update.run_background_check")
+    check = mocker.patch("colab_cli_win.auto_update.run_background_check")
     call = mocker.patch("subprocess.call", return_value=0)
     result = runner.invoke(app, ["ssh", "-s", "s1", "--", "cat"])
     assert result.exit_code == 0, result.output
@@ -178,7 +178,7 @@ def test_ssh_cmd_with_closed_stdio_runs_without_pty(mocker):
 def test_ssh_without_cmd_builds_interactive_argv(mocker, extra):
     call = mocker.patch("subprocess.call", return_value=0)
     assert runner.invoke(app, ["ssh", "-s", "s1", *extra]).exit_code == 0
-    proxy = [sys.executable, "-m", "colab_cli.cli", "ssh", "--proxy-mode"]
+    proxy = [sys.executable, "-m", "colab_cli_win.cli", "ssh", "--proxy-mode"]
     proxy += ["-s", "s1", "--colab-internal-mode", "interactive"]
     opts = (
         f"StrictHostKeyChecking=no -o UserKnownHostsFile={os.devnull} "
@@ -200,7 +200,7 @@ def test_ssh_without_cmd_builds_interactive_argv(mocker, extra):
 )
 def test_cli_update_check_for_ssh_follows_stdout_tty(mocker, cmd, tty):
     mocker.patch.object(execution, "is_stdout_tty", return_value=tty)
-    check = mocker.patch("colab_cli.auto_update.run_background_check")
+    check = mocker.patch("colab_cli_win.auto_update.run_background_check")
     mocker.patch("subprocess.call", return_value=0)
     runner.invoke(app, ["ssh", "-s", "s1", *cmd])
     assert check.called is tty

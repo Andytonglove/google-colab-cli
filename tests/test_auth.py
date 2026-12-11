@@ -25,7 +25,7 @@ import keyring.backends.null
 from keyring.errors import KeyringError, NoKeyringError, PasswordDeleteError
 import pytest
 
-from colab_cli.auth import (
+from colab_cli_win.auth import (
     KEYRING_SERVICE_NAME,
     KEYRING_USERNAME,
     LEGACY_TOKEN_PATH,
@@ -41,7 +41,7 @@ from colab_cli.auth import (
 
 @contextmanager
 def _join_auth_threads(mocker):
-    """Track and join daemon threads spawned by colab_cli.auth before teardown."""
+    """Track and join daemon threads spawned by colab_cli_win.auth before teardown."""
     spawned: list[threading.Thread] = []
     real_thread = threading.Thread
 
@@ -50,7 +50,7 @@ def _join_auth_threads(mocker):
         spawned.append(t)
         return t
 
-    mocker.patch("colab_cli.auth.threading.Thread", side_effect=track)
+    mocker.patch("colab_cli_win.auth.threading.Thread", side_effect=track)
     try:
         yield spawned
     finally:
@@ -62,12 +62,12 @@ def _join_auth_threads(mocker):
 @pytest.fixture
 def mock_deps(mocker):
     m_exists = mocker.patch("os.path.exists")
-    m_keyring = mocker.patch("colab_cli.auth.keyring", create=True)
-    m_creds_cls = mocker.patch("colab_cli.auth.Credentials")
-    m_flow_cls = mocker.patch("colab_cli.auth.InstalledAppFlow")
-    m_request = mocker.patch("colab_cli.auth.Request")
-    m_session = mocker.patch("colab_cli.auth.requests.AuthorizedSession")
-    m_resources = mocker.patch("colab_cli.auth.resources")
+    m_keyring = mocker.patch("colab_cli_win.auth.keyring", create=True)
+    m_creds_cls = mocker.patch("colab_cli_win.auth.Credentials")
+    m_flow_cls = mocker.patch("colab_cli_win.auth.InstalledAppFlow")
+    m_request = mocker.patch("colab_cli_win.auth.Request")
+    m_session = mocker.patch("colab_cli_win.auth.requests.AuthorizedSession")
+    m_resources = mocker.patch("colab_cli_win.auth.resources")
 
     # By default, pretend oauth config doesn't exist anywhere and keyring is empty
     m_exists.return_value = False
@@ -151,7 +151,7 @@ def test_get_credentials_no_token(mock_deps, mocker):
     mock_deps["flow_cls"].from_client_config.return_value = mock_flow
 
     # User pastes the authorization code at the prompt.
-    mocker.patch("colab_cli.auth.input", create=True, return_value="pasted-code")
+    mocker.patch("colab_cli_win.auth.input", create=True, return_value="pasted-code")
 
     m_open = mock_open(read_data='{"web":{"client_id":"id"}}')
     with patch("builtins.open", m_open):
@@ -188,7 +188,7 @@ def test_get_credentials_keyring_inaccessible(mock_deps, mocker):
     mock_flow.credentials = mock_creds_new
     mock_deps["flow_cls"].from_client_config.return_value = mock_flow
 
-    mocker.patch("colab_cli.auth.input", create=True, return_value="pasted-code")
+    mocker.patch("colab_cli_win.auth.input", create=True, return_value="pasted-code")
 
     m_open = mock_open(read_data='{"web":{"client_id":"id"}}')
     with patch("builtins.open", m_open):
@@ -218,7 +218,7 @@ def test_get_credentials_corrupt_keyring_data(mock_deps, mocker):
     mock_flow.credentials = mock_creds_new
     mock_deps["flow_cls"].from_client_config.return_value = mock_flow
 
-    mocker.patch("colab_cli.auth.input", create=True, return_value="pasted-code")
+    mocker.patch("colab_cli_win.auth.input", create=True, return_value="pasted-code")
 
     m_open = mock_open(read_data='{"web":{"client_id":"id"}}')
     with patch("builtins.open", m_open):
@@ -250,7 +250,7 @@ def test_get_credentials_refresh_failure_falls_back_to_remote_flow(mock_deps, mo
     mock_flow.credentials = mock_creds_new
     mock_deps["flow_cls"].from_client_config.return_value = mock_flow
 
-    mocker.patch("colab_cli.auth.input", create=True, return_value="pasted-code")
+    mocker.patch("colab_cli_win.auth.input", create=True, return_value="pasted-code")
 
     m_open = mock_open(read_data='{"web":{"client_id":"id"}}')
     with patch("builtins.open", m_open):
@@ -268,7 +268,7 @@ def test_get_credentials_refresh_failure_falls_back_to_remote_flow(mock_deps, mo
 def test_get_credentials_keyring_timeout_falls_back_to_remote_flow(mock_deps, mocker):
     """When a keyring call hangs beyond the timeout, fall back to _run_remote_flow."""
     mock_deps["exists"].side_effect = lambda path: path == "dummy_config.json"
-    mocker.patch("colab_cli.auth.KEYRING_TIMEOUT_SECONDS", 0.05)
+    mocker.patch("colab_cli_win.auth.KEYRING_TIMEOUT_SECONDS", 0.05)
 
     hang_event = threading.Event()
     mock_deps["keyring"].get_password.side_effect = lambda *a: hang_event.wait(1.0)
@@ -281,7 +281,7 @@ def test_get_credentials_keyring_timeout_falls_back_to_remote_flow(mock_deps, mo
     mock_flow.credentials = mock_creds_new
     mock_deps["flow_cls"].from_client_config.return_value = mock_flow
 
-    mocker.patch("colab_cli.auth.input", create=True, return_value="pasted-code")
+    mocker.patch("colab_cli_win.auth.input", create=True, return_value="pasted-code")
 
     m_open = mock_open(read_data='{"web":{"client_id":"id"}}')
     with _join_auth_threads(mocker):
@@ -303,7 +303,7 @@ def _setup_remote_flow(mock_deps, mocker):
     mock_flow.authorization_url.return_value = ("https://auth.example/url", "state")
     mock_flow.credentials = mock_creds_new
     mock_deps["flow_cls"].from_client_config.return_value = mock_flow
-    mocker.patch("colab_cli.auth.input", create=True, return_value="pasted-code")
+    mocker.patch("colab_cli_win.auth.input", create=True, return_value="pasted-code")
     return mock_flow, mock_creds_new
 
 
@@ -343,7 +343,7 @@ def test_legacy_token_file_migrated_to_keyring(mock_deps, mocker):
             LEGACY_TOKEN_PATH,
         )
     )
-    m_remove = mocker.patch("colab_cli.auth.os.remove")
+    m_remove = mocker.patch("colab_cli_win.auth.os.remove")
 
     legacy_creds = MagicMock()
     legacy_creds.valid = True
@@ -376,7 +376,7 @@ def test_legacy_token_file_kept_when_keyring_save_fails(mock_deps, mocker):
     )
     mock_deps["keyring"].get_password.side_effect = KeyringError("locked")
     mock_deps["keyring"].set_password.side_effect = KeyringError("locked")
-    m_remove = mocker.patch("colab_cli.auth.os.remove")
+    m_remove = mocker.patch("colab_cli_win.auth.os.remove")
 
     legacy_creds = MagicMock()
     legacy_creds.valid = True
@@ -399,7 +399,7 @@ def test_legacy_token_file_deleted_when_keyring_has_token(mock_deps, mocker):
             LEGACY_TOKEN_PATH,
         )
     )
-    m_remove = mocker.patch("colab_cli.auth.os.remove")
+    m_remove = mocker.patch("colab_cli_win.auth.os.remove")
     mock_deps["keyring"].get_password.return_value = '{"token": "valid"}'
     mock_creds = MagicMock()
     mock_creds.valid = True
@@ -419,14 +419,14 @@ def test_corrupt_legacy_token_file_falls_back_to_remote_flow(mock_deps, mocker):
     files = {"dummy_config.json", LEGACY_TOKEN_PATH}
     mock_deps["exists"].side_effect = lambda path: path in files
     m_remove = mocker.patch(
-        "colab_cli.auth.os.remove", side_effect=lambda path: files.discard(path)
+        "colab_cli_win.auth.os.remove", side_effect=lambda path: files.discard(path)
     )
     mock_deps["creds_cls"].from_authorized_user_file.side_effect = ValueError("bad")
     mock_flow, mock_creds_new = _setup_remote_flow(mock_deps, mocker)
 
     legacy_present_at_prompt = []
     mocker.patch(
-        "colab_cli.auth.input",
+        "colab_cli_win.auth.input",
         create=True,
         side_effect=lambda _: (
             legacy_present_at_prompt.append(LEGACY_TOKEN_PATH in files) or "pasted-code"
@@ -456,7 +456,7 @@ def test_corrupt_legacy_token_file_deleted_even_if_keyring_save_fails(
         )
     )
     mock_deps["keyring"].set_password.side_effect = KeyringError("locked")
-    m_remove = mocker.patch("colab_cli.auth.os.remove")
+    m_remove = mocker.patch("colab_cli_win.auth.os.remove")
     mock_deps["creds_cls"].from_authorized_user_file.side_effect = ValueError("bad")
     _setup_remote_flow(mock_deps, mocker)
 
@@ -505,7 +505,7 @@ def test_get_credentials_fallback_config(mock_deps):
 
     res = get_credentials("missing_config.json", provider=AuthProvider.OAUTH2)
 
-    mock_deps["resources"].files.assert_called_once_with("colab_cli")
+    mock_deps["resources"].files.assert_called_once_with("colab_cli_win")
     m_file.is_file.assert_called_once()
     m_file.read_text.assert_called_once()
     mock_deps["creds_cls"].from_authorized_user_info.assert_called_once()
@@ -518,7 +518,7 @@ def test_linux_locked_keyring_warns_and_still_reads_and_saves(
     """When the Linux SecretService collection is locked, warn before get/set_password."""
     from keyring.backends import SecretService
 
-    mocker.patch("colab_cli.auth.sys.platform", "linux")
+    mocker.patch("colab_cli_win.auth.sys.platform", "linux")
     mock_deps["exists"].side_effect = lambda path: path == "dummy_config.json"
     mock_deps["keyring"].get_keyring.return_value = SecretService.Keyring()
     mock_deps["keyring"].get_password.return_value = None
@@ -554,7 +554,7 @@ def test_check_linux_keyring_locked_unlocked_is_silent(mock_deps, mocker, capsys
     """No warning is emitted when the SecretService collection is unlocked."""
     from keyring.backends import SecretService
 
-    mocker.patch("colab_cli.auth.sys.platform", "linux")
+    mocker.patch("colab_cli_win.auth.sys.platform", "linux")
     mock_deps["keyring"].get_keyring.return_value = SecretService.Keyring()
 
     m_ss = MagicMock()
@@ -574,7 +574,7 @@ def test_check_linux_keyring_locked_uses_preferred_collection(
     """If SecretService.Keyring specifies preferred_collection, check that path."""
     from keyring.backends import SecretService
 
-    mocker.patch("colab_cli.auth.sys.platform", "linux")
+    mocker.patch("colab_cli_win.auth.sys.platform", "linux")
     kr = SecretService.Keyring()
     kr.preferred_collection = "/org/freedesktop/secrets/collection/login"
     mock_deps["keyring"].get_keyring.return_value = kr
@@ -604,11 +604,11 @@ def test_check_linux_keyring_locked_ignores_errors_and_other_platforms(
     """Non-Linux platforms and D-Bus errors do not raise or print warnings."""
     from keyring.backends import SecretService
 
-    mocker.patch("colab_cli.auth.sys.platform", "darwin")
+    mocker.patch("colab_cli_win.auth.sys.platform", "darwin")
     _check_linux_keyring_locked()
     assert capsys.readouterr().err == ""
 
-    mocker.patch("colab_cli.auth.sys.platform", "linux")
+    mocker.patch("colab_cli_win.auth.sys.platform", "linux")
     mock_deps["keyring"].get_keyring.return_value = SecretService.Keyring()
     m_ss = MagicMock()
     m_ss.dbus_init.side_effect = RuntimeError("D-Bus unavailable")
@@ -624,7 +624,7 @@ def test_check_linux_keyring_locked_chainer_only_checks_first_backend(
     """Only warn for ChainerBackend when SecretService is the highest-priority backend."""
     from keyring.backends import SecretService, chainer
 
-    mocker.patch("colab_cli.auth.sys.platform", "linux")
+    mocker.patch("colab_cli_win.auth.sys.platform", "linux")
     m_ss = MagicMock()
     m_collection = MagicMock()
     m_collection.is_locked.return_value = True
@@ -660,8 +660,8 @@ def test_linux_keyring_lock_check_runs_under_timeout(mock_deps, mocker, capsys):
     """A wedged D-Bus call inside _check_linux_keyring_locked is bounded by the timeout."""
     from keyring.backends import SecretService
 
-    mocker.patch("colab_cli.auth.sys.platform", "linux")
-    mocker.patch("colab_cli.auth.KEYRING_TIMEOUT_SECONDS", 0.05)
+    mocker.patch("colab_cli_win.auth.sys.platform", "linux")
+    mocker.patch("colab_cli_win.auth.KEYRING_TIMEOUT_SECONDS", 0.05)
     mock_deps["exists"].side_effect = lambda path: path == "dummy_config.json"
     mock_deps["keyring"].get_keyring.return_value = SecretService.Keyring()
 
@@ -694,7 +694,7 @@ def test_linux_keyring_lock_check_runs_under_timeout(mock_deps, mocker, capsys):
 def test_remote_flow_partial_grant_persists_only_granted_scopes(
     mocker, monkeypatch, capsys, tmp_path
 ):
-    monkeypatch.setattr("colab_cli.auth.LEGACY_TOKEN_PATH", str(tmp_path / "none.json"))
+    monkeypatch.setattr("colab_cli_win.auth.LEGACY_TOKEN_PATH", str(tmp_path / "none.json"))
     config_path = tmp_path / "oauth.json"
     config_path.write_text(
         json.dumps(
@@ -714,9 +714,9 @@ def test_remote_flow_partial_grant_persists_only_granted_scopes(
         "https://www.googleapis.com/auth/colaboratory",
     ]
 
-    m_keyring = mocker.patch("colab_cli.auth.keyring", create=True)
+    m_keyring = mocker.patch("colab_cli_win.auth.keyring", create=True)
     m_keyring.get_password.return_value = None
-    mocker.patch("colab_cli.auth.input", create=True, return_value="auth-code")
+    mocker.patch("colab_cli_win.auth.input", create=True, return_value="auth-code")
 
     token_resp = MagicMock(
         status_code=200,
@@ -750,7 +750,7 @@ def test_remote_flow_partial_grant_persists_only_granted_scopes(
 def test_partial_grant_token_refreshes_with_granted_scopes(
     mocker, monkeypatch, tmp_path
 ):
-    monkeypatch.setattr("colab_cli.auth.LEGACY_TOKEN_PATH", str(tmp_path / "none.json"))
+    monkeypatch.setattr("colab_cli_win.auth.LEGACY_TOKEN_PATH", str(tmp_path / "none.json"))
     config_path = tmp_path / "oauth.json"
     config_path.write_text('{"installed":{"client_id":"test-client"}}')
     granted = [
@@ -759,7 +759,7 @@ def test_partial_grant_token_refreshes_with_granted_scopes(
         "https://www.googleapis.com/auth/colaboratory",
     ]
 
-    m_keyring = mocker.patch("colab_cli.auth.keyring", create=True)
+    m_keyring = mocker.patch("colab_cli_win.auth.keyring", create=True)
     m_keyring.get_password.return_value = json.dumps(
         {
             "token": "expired-access",
@@ -785,7 +785,7 @@ def test_partial_grant_token_refreshes_with_granted_scopes(
             ).encode(),
         )
     )
-    mocker.patch("colab_cli.auth.Request", return_value=transport)
+    mocker.patch("colab_cli_win.auth.Request", return_value=transport)
 
     session = get_credentials(str(config_path), provider=AuthProvider.OAUTH2)
 
@@ -804,8 +804,8 @@ def _make_macos_cause(name: str):
 
 
 def test_clear_oauth_token_deletes_keyring_entry(mocker, monkeypatch, tmp_path):
-    monkeypatch.setattr("colab_cli.auth.LEGACY_TOKEN_PATH", str(tmp_path / "none.json"))
-    m_keyring = mocker.patch("colab_cli.auth.keyring")
+    monkeypatch.setattr("colab_cli_win.auth.LEGACY_TOKEN_PATH", str(tmp_path / "none.json"))
+    m_keyring = mocker.patch("colab_cli_win.auth.keyring")
     backend = m_keyring.get_keyring.return_value
 
     assert clear_oauth_token() is True
@@ -816,8 +816,8 @@ def test_clear_oauth_token_deletes_keyring_entry(mocker, monkeypatch, tmp_path):
 
 
 def test_clear_oauth_token_noop_when_empty(mocker, monkeypatch, tmp_path):
-    monkeypatch.setattr("colab_cli.auth.LEGACY_TOKEN_PATH", str(tmp_path / "none.json"))
-    m_keyring = mocker.patch("colab_cli.auth.keyring")
+    monkeypatch.setattr("colab_cli_win.auth.LEGACY_TOKEN_PATH", str(tmp_path / "none.json"))
+    m_keyring = mocker.patch("colab_cli_win.auth.keyring")
     backend = m_keyring.get_keyring.return_value
     backend.delete_password.side_effect = PasswordDeleteError("missing")
     backend.get_password.return_value = None
@@ -832,8 +832,8 @@ def test_clear_oauth_token_noop_when_empty(mocker, monkeypatch, tmp_path):
 def test_clear_oauth_token_macos_not_found_skips_get_password(
     mocker, monkeypatch, tmp_path
 ):
-    monkeypatch.setattr("colab_cli.auth.LEGACY_TOKEN_PATH", str(tmp_path / "none.json"))
-    m_keyring = mocker.patch("colab_cli.auth.keyring")
+    monkeypatch.setattr("colab_cli_win.auth.LEGACY_TOKEN_PATH", str(tmp_path / "none.json"))
+    m_keyring = mocker.patch("colab_cli_win.auth.keyring")
     backend = m_keyring.get_keyring.return_value
     err = PasswordDeleteError("not found")
     err.__cause__ = _make_macos_cause("NotFound")
@@ -844,8 +844,8 @@ def test_clear_oauth_token_macos_not_found_skips_get_password(
 
 
 def test_clear_oauth_token_macos_locked_raises(mocker, monkeypatch, tmp_path):
-    monkeypatch.setattr("colab_cli.auth.LEGACY_TOKEN_PATH", str(tmp_path / "none.json"))
-    m_keyring = mocker.patch("colab_cli.auth.keyring")
+    monkeypatch.setattr("colab_cli_win.auth.LEGACY_TOKEN_PATH", str(tmp_path / "none.json"))
+    m_keyring = mocker.patch("colab_cli_win.auth.keyring")
     backend = m_keyring.get_keyring.return_value
     err = PasswordDeleteError("errSecInteractionNotAllowed")
     err.__cause__ = _make_macos_cause("Error")
@@ -859,8 +859,8 @@ def test_clear_oauth_token_macos_locked_raises(mocker, monkeypatch, tmp_path):
 
 
 def test_clear_oauth_token_kwallet_cancel_raises(mocker, monkeypatch, tmp_path):
-    monkeypatch.setattr("colab_cli.auth.LEGACY_TOKEN_PATH", str(tmp_path / "none.json"))
-    m_keyring = mocker.patch("colab_cli.auth.keyring")
+    monkeypatch.setattr("colab_cli_win.auth.LEGACY_TOKEN_PATH", str(tmp_path / "none.json"))
+    m_keyring = mocker.patch("colab_cli_win.auth.keyring")
     backend = m_keyring.get_keyring.return_value
     backend.delete_password.side_effect = PasswordDeleteError("Cancelled by user")
     backend.get_password.return_value = '{"token": "still-here"}'
@@ -870,8 +870,8 @@ def test_clear_oauth_token_kwallet_cancel_raises(mocker, monkeypatch, tmp_path):
 
 
 def test_clear_oauth_token_chainer_deletes_all_backends(mocker, monkeypatch, tmp_path):
-    monkeypatch.setattr("colab_cli.auth.LEGACY_TOKEN_PATH", str(tmp_path / "none.json"))
-    m_keyring = mocker.patch("colab_cli.auth.keyring")
+    monkeypatch.setattr("colab_cli_win.auth.LEGACY_TOKEN_PATH", str(tmp_path / "none.json"))
+    m_keyring = mocker.patch("colab_cli_win.auth.keyring")
     b1 = MagicMock()
     b1.delete_password.side_effect = PasswordDeleteError("missing")
     b1.get_password.return_value = None
@@ -886,7 +886,7 @@ def test_clear_oauth_token_chainer_deletes_all_backends(mocker, monkeypatch, tmp
 
 
 def test_clear_oauth_token_noop_on_null_keyring(monkeypatch, tmp_path):
-    monkeypatch.setattr("colab_cli.auth.LEGACY_TOKEN_PATH", str(tmp_path / "none.json"))
+    monkeypatch.setattr("colab_cli_win.auth.LEGACY_TOKEN_PATH", str(tmp_path / "none.json"))
     prev = keyring.get_keyring()
     keyring.set_keyring(keyring.backends.null.Keyring())
     try:
@@ -900,8 +900,8 @@ def test_clear_oauth_token_no_keyring_warns_on_stderr(
 ):
     legacy = tmp_path / "token.json"
     legacy.write_text('{"token": "legacy"}')
-    monkeypatch.setattr("colab_cli.auth.LEGACY_TOKEN_PATH", str(legacy))
-    m_keyring = mocker.patch("colab_cli.auth.keyring")
+    monkeypatch.setattr("colab_cli_win.auth.LEGACY_TOKEN_PATH", str(legacy))
+    m_keyring = mocker.patch("colab_cli_win.auth.keyring")
     backend = m_keyring.get_keyring.return_value
     backend.delete_password.side_effect = NoKeyringError("no backend")
 
@@ -918,8 +918,8 @@ def test_clear_oauth_token_removes_both_legacy_and_keyring(
 ):
     legacy = tmp_path / "token.json"
     legacy.write_text('{"token": "legacy"}')
-    monkeypatch.setattr("colab_cli.auth.LEGACY_TOKEN_PATH", str(legacy))
-    m_keyring = mocker.patch("colab_cli.auth.keyring")
+    monkeypatch.setattr("colab_cli_win.auth.LEGACY_TOKEN_PATH", str(legacy))
+    m_keyring = mocker.patch("colab_cli_win.auth.keyring")
     backend = m_keyring.get_keyring.return_value
 
     assert clear_oauth_token() is True
@@ -933,10 +933,10 @@ def test_clear_oauth_token_legacy_race_filenotfound_is_noop(
     mocker, monkeypatch, tmp_path
 ):
     legacy = tmp_path / "token.json"
-    monkeypatch.setattr("colab_cli.auth.LEGACY_TOKEN_PATH", str(legacy))
-    mocker.patch("colab_cli.auth.os.path.exists", return_value=True)
-    m_remove = mocker.patch("colab_cli.auth.os.remove", side_effect=FileNotFoundError)
-    m_keyring = mocker.patch("colab_cli.auth.keyring")
+    monkeypatch.setattr("colab_cli_win.auth.LEGACY_TOKEN_PATH", str(legacy))
+    mocker.patch("colab_cli_win.auth.os.path.exists", return_value=True)
+    m_remove = mocker.patch("colab_cli_win.auth.os.remove", side_effect=FileNotFoundError)
+    m_keyring = mocker.patch("colab_cli_win.auth.keyring")
     backend = m_keyring.get_keyring.return_value
     backend.delete_password.side_effect = PasswordDeleteError("missing")
     backend.get_password.return_value = None
@@ -950,9 +950,9 @@ def test_clear_oauth_token_legacy_error_still_deletes_keyring(
 ):
     legacy = tmp_path / "token.json"
     legacy.write_text('{"token": "legacy"}')
-    monkeypatch.setattr("colab_cli.auth.LEGACY_TOKEN_PATH", str(legacy))
-    mocker.patch("colab_cli.auth.os.remove", side_effect=PermissionError("read-only"))
-    m_keyring = mocker.patch("colab_cli.auth.keyring")
+    monkeypatch.setattr("colab_cli_win.auth.LEGACY_TOKEN_PATH", str(legacy))
+    mocker.patch("colab_cli_win.auth.os.remove", side_effect=PermissionError("read-only"))
+    m_keyring = mocker.patch("colab_cli_win.auth.keyring")
     backend = m_keyring.get_keyring.return_value
 
     with pytest.raises(PermissionError, match="read-only"):
@@ -968,8 +968,8 @@ def test_clear_oauth_token_removes_legacy_before_keyring_error(
 ):
     legacy = tmp_path / "token.json"
     legacy.write_text('{"token": "legacy"}')
-    monkeypatch.setattr("colab_cli.auth.LEGACY_TOKEN_PATH", str(legacy))
-    m_keyring = mocker.patch("colab_cli.auth.keyring")
+    monkeypatch.setattr("colab_cli_win.auth.LEGACY_TOKEN_PATH", str(legacy))
+    m_keyring = mocker.patch("colab_cli_win.auth.keyring")
     backend = m_keyring.get_keyring.return_value
     backend.delete_password.side_effect = KeyringError("locked")
 
@@ -985,12 +985,12 @@ def test_clear_oauth_token_timeout_does_not_delete_after_timeout(
     """A delete thread that unblocks after timing out must not call delete_password."""
     from keyring.backends import SecretService
 
-    monkeypatch.setattr("colab_cli.auth.LEGACY_TOKEN_PATH", str(tmp_path / "none.json"))
-    mocker.patch("colab_cli.auth.sys.platform", "linux")
-    mocker.patch("colab_cli.auth.KEYRING_TIMEOUT_SECONDS", 0.05)
+    monkeypatch.setattr("colab_cli_win.auth.LEGACY_TOKEN_PATH", str(tmp_path / "none.json"))
+    mocker.patch("colab_cli_win.auth.sys.platform", "linux")
+    mocker.patch("colab_cli_win.auth.KEYRING_TIMEOUT_SECONDS", 0.05)
 
     backend = MagicMock(spec=SecretService.Keyring)
-    m_keyring = mocker.patch("colab_cli.auth.keyring")
+    m_keyring = mocker.patch("colab_cli_win.auth.keyring")
     m_keyring.get_keyring.return_value = backend
 
     hang_event = threading.Event()

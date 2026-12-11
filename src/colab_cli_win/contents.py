@@ -18,8 +18,8 @@ from urllib.parse import quote
 
 import requests
 
-from colab_cli.state import SessionState
-from colab_cli.utils import get_status_code
+from colab_cli_win.state import SessionState
+from colab_cli_win.utils import get_status_code
 
 # (connect, read) seconds. The read timeout bounds the wait between bytes, not
 # the whole transfer, so large uploads/downloads still finish; a dropped

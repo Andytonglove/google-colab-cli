@@ -16,26 +16,26 @@
 # set -e  # Don't exit on error so we can capture the failure
 
 # Integration Test: Variable Persistence
-# Verifies if variables defined in one 'colab exec' call persist in the next.
+# Verifies if variables defined in one 'colab-cli-win exec' call persist in the next.
 
 SESSION_NAME="repro-persist-$(date +%s)"
 
 # Cleanup on exit
 cleanup() {
     echo "[*] Cleaning up..."
-    colab stop -s "$SESSION_NAME" || true
+    colab-cli-win stop -s "$SESSION_NAME" || true
 }
 trap cleanup EXIT
 
 echo "[*] Starting session..."
-colab new -s "$SESSION_NAME"
+colab-cli-win new -s "$SESSION_NAME"
 
 echo "[*] Phase 1: Defining variable 'eric'..."
-echo 'eric = "present"' | colab exec -s "$SESSION_NAME"
+echo 'eric = "present"' | colab-cli-win exec -s "$SESSION_NAME"
 
 echo "[*] Phase 2: Attempting to access 'eric'..."
 # If this fails, it will return exit code 0 but print a Traceback to stderr
-OUTPUT=$(echo 'print(f"Value of eric: {eric}")' | colab exec -s "$SESSION_NAME" 2>&1)
+OUTPUT=$(echo 'print(f"Value of eric: {eric}")' | colab-cli-win exec -s "$SESSION_NAME" 2>&1)
 
 echo "[*] Result:"
 echo "$OUTPUT"

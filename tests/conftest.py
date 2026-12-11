@@ -20,7 +20,7 @@ import keyring.backends.null
 import pytest
 import typer
 
-from colab_cli.auth import AuthProvider
+from colab_cli_win.auth import AuthProvider
 
 
 def pytest_configure():
@@ -42,7 +42,7 @@ def block_real_browser(monkeypatch):
 @pytest.fixture(autouse=True)
 def mock_common_state(mocker):
     # Patch the state singleton in common.py
-    mock_state = mocker.patch("colab_cli.common.state")
+    mock_state = mocker.patch("colab_cli_win.common.state")
 
     # Setup standard mocks for properties
     mock_state.store = MagicMock()
@@ -66,9 +66,9 @@ def mock_common_state(mocker):
 
     # Global patch for ColabRuntime to prevent network calls
     # We patch it in the modules where it is imported and used
-    mocker.patch("colab_cli.commands.session.ColabRuntime")
-    mocker.patch("colab_cli.commands.execution.ColabRuntime")
-    mocker.patch("colab_cli.commands.automation.ColabRuntime")
-    mocker.patch("colab_cli.commands.run.ColabRuntime")
+    mocker.patch("colab_cli_win.commands.session.ColabRuntime")
+    mocker.patch("colab_cli_win.commands.execution.ColabRuntime")
+    mocker.patch("colab_cli_win.commands.automation.ColabRuntime")
+    mocker.patch("colab_cli_win.commands.run.ColabRuntime")
 
     return mock_state

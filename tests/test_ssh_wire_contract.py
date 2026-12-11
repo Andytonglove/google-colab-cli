@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Real-wire contract tests for `colab ssh`.
+"""Real-wire contract tests for `colab-cli-win ssh`.
 
 Why this file exists: the mocked suite in tests/test_ssh.py mocks the websocket
 at the boundary (`_connect_websocket`, `websocket.WebSocket.connect`, or
@@ -47,9 +47,9 @@ import threading
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
-from colab_cli.cli import app
-from colab_cli.commands import ssh
-from colab_cli.state import SessionState
+from colab_cli_win.cli import app
+from colab_cli_win.commands import ssh
+from colab_cli_win.state import SessionState
 import pytest
 import typer
 from typer.testing import CliRunner
@@ -440,7 +440,7 @@ def test_real_status_mapping_via_loopback(
 def _isolated_env(tmp_path, port: int) -> Dict[str, str]:
     """A private HOME whose unexpired session and settings keep the CLI offline."""
     home = tmp_path / "home"
-    config = home / ".config" / "colab-cli"
+    config = home / ".config" / "colab-cli-win"
     config.mkdir(parents=True)
     session = _session_for(port).model_dump(mode="json")
     session["token_expires_at"] = "2099-01-01T00:00:00+00:00"
@@ -462,13 +462,13 @@ def _run_cli(argv: List[str], env: Dict[str, str]):
     )
 
 
-_CLI = [sys.executable, "-m", "colab_cli.cli"]
+_CLI = [sys.executable, "-m", "colab_cli_win.cli"]
 
 
 def test_interactive_ssh_reinvocation_sends_interactive_mode(
     ws_server_factory, tmp_path, mocker
 ):
-    """Plain `colab ssh`: the ProxyCommand it hands to ssh tags the handshake."""
+    """Plain `colab-cli-win ssh`: the ProxyCommand it hands to ssh tags the handshake."""
     server = ws_server_factory(mode="handshake")
     env = _isolated_env(tmp_path, server.port)
     mocker.patch.object(ssh.sys, "platform", "linux")
@@ -504,16 +504,16 @@ def test_user_proxy_command_sends_proxy_mode(ws_server_factory, tmp_path, extra)
 def test_proxy_command_child_reads_the_parent_config(
     ws_server_factory, tmp_path, mocker, monkeypatch, mock_common_state
 ):
-    """`colab --config ALT ssh -s S`: the child resolves S from ALT."""
+    """`colab-cli-win --config ALT ssh -s S`: the child resolves S from ALT."""
     server = ws_server_factory(mode="handshake")
     env = _isolated_env(tmp_path, port=9)
     alt = tmp_path / "alt.json"
     session = _session_for(server.port).model_dump(mode="json")
     session["token_expires_at"] = "2099-01-01T00:00:00+00:00"
     alt.write_text(json.dumps({session["name"]: session}))
-    monkeypatch.setattr("colab_cli.cli.state", mock_common_state)
+    monkeypatch.setattr("colab_cli_win.cli.state", mock_common_state)
     mock_common_state.store.get.return_value = _session_for(server.port)
-    mocker.patch("colab_cli.cli.auto_update.run_background_check")
+    mocker.patch("colab_cli_win.cli.auto_update.run_background_check")
     mocker.patch.object(ssh.sys, "platform", "linux")
     call = mocker.patch.object(ssh.subprocess, "call", return_value=0)
 

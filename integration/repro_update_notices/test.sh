@@ -29,9 +29,9 @@ trap cleanup EXIT
 
 TEST_HOME="$TMP_DIR/home"
 SERVE_DIR="$TMP_DIR/www"
-SETTINGS="$TEST_HOME/.config/colab-cli/settings.json"
+SETTINGS="$TEST_HOME/.config/colab-cli-win/settings.json"
 OUT="$TMP_DIR/out.log"
-mkdir -p "$TEST_HOME/.config/colab-cli" "$SERVE_DIR"
+mkdir -p "$TEST_HOME/.config/colab-cli-win" "$SERVE_DIR"
 
 FAILURES=0
 check() {
@@ -47,7 +47,7 @@ check() {
 
 echo "[*] Scenario 1: live PyPI + live GitHub default notices_url (404 when tag absent)"
 HOME="$TEST_HOME" PYTHON_KEYRING_BACKEND=keyring.backends.null.Keyring \
-    uv run colab update > "$OUT" 2>&1
+    uv run colab-cli-win update > "$OUT" 2>&1
 check "no warning on missing notices tag" '! grep -q "Warning:" "$OUT"'
 check "settings.json persisted empty update_notices" \
     'python3 -c "import json, sys; assert json.load(open(sys.argv[1]))[\"update_notices\"] == []" "$SETTINGS"'
@@ -56,7 +56,7 @@ PORT=$(python3 -c "import socket; s=socket.socket(); s.bind(('127.0.0.1', 0)); p
 python3 -m http.server "$PORT" --bind 127.0.0.1 --directory "$SERVE_DIR" >/dev/null 2>&1 &
 SERVER_PID=$!
 
-INSTALLED_VER=$(HOME="$TEST_HOME" uv run colab version | awk '{print $2}')
+INSTALLED_VER=$(HOME="$TEST_HOME" uv run colab-cli-win version | awk '{print $2}')
 cat > "$SERVE_DIR/pypi.json" <<EOF
 {"info": {"version": "$INSTALLED_VER"}}
 EOF
@@ -75,7 +75,7 @@ EOF
 
 echo "[*] Scenario 2: standalone notice shown when up to date + cached across invocations"
 HOME="$TEST_HOME" PYTHON_KEYRING_BACKEND=keyring.backends.null.Keyring \
-    uv run colab update > "$OUT" 2>&1
+    uv run colab-cli-win update > "$OUT" 2>&1
 check "reports up to date" 'grep -q "Colab CLI is up to date" "$OUT"'
 check "prints matching standalone notice" \
     'grep -q "\[colab\] Notice: Standalone advisory from movable notices tag" "$OUT"'
@@ -87,14 +87,14 @@ wait "$SERVER_PID" 2>/dev/null || true
 SERVER_PID=""
 
 HOME="$TEST_HOME" PYTHON_KEYRING_BACKEND=keyring.backends.null.Keyring \
-    uv run colab stop < /dev/null > "$OUT" 2>&1 || true
+    uv run colab-cli-win stop < /dev/null > "$OUT" 2>&1 || true
 check "throttled command prints cached standalone notice with server offline" \
     'grep -q "\[colab\] Notice: Standalone advisory from movable notices tag" "$OUT"'
 check "throttled unsolicited notice includes silence hint" \
     'grep -q "To silence this check" "$OUT"'
 
 HOME="$TEST_HOME" PYTHON_KEYRING_BACKEND=keyring.backends.null.Keyring \
-    uv run colab version < /dev/null > "$OUT" 2>&1
+    uv run colab-cli-win version < /dev/null > "$OUT" 2>&1
 check "suppressed subcommand omits standalone notice" \
     '! grep -q "Standalone advisory" "$OUT"'
 
@@ -104,12 +104,12 @@ python3 -m http.server "$PORT" --bind 127.0.0.1 --directory "$SERVE_DIR" >/dev/n
 SERVER_PID=$!
 
 HOME="$TEST_HOME" PYTHON_KEYRING_BACKEND=keyring.backends.null.Keyring \
-    uv run colab update < /dev/null > "$OUT" 2>&1
+    uv run colab-cli-win update < /dev/null > "$OUT" 2>&1
 check "404 retraction emits no warning" '! grep -q "Warning:" "$OUT"'
 check "retracted notice no longer printed" '! grep -q "Standalone advisory" "$OUT"'
 
 HOME="$TEST_HOME" PYTHON_KEYRING_BACKEND=keyring.backends.null.Keyring \
-    uv run colab stop < /dev/null > "$OUT" 2>&1 || true
+    uv run colab-cli-win stop < /dev/null > "$OUT" 2>&1 || true
 check "cached notice cleared for subsequent commands" \
     '! grep -q "Standalone advisory" "$OUT"'
 

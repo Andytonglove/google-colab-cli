@@ -12,14 +12,34 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import io
+import sys
 from unittest.mock import MagicMock, patch, ANY
 
 import pytest
 from typer.testing import CliRunner
 
-from colab_cli.cli import app
+from colab_cli_win.cli import app
 
 runner = CliRunner()
+
+
+@pytest.mark.parametrize(
+    ("payload", "expected"),
+    [
+        ("print('训练')\r\n".encode("utf-8-sig"), "print('训练')\n"),
+        ("print('训练')\r\n".encode("gbk"), "print('训练')\n"),
+    ],
+)
+def test_windows_piped_code_preserves_source(monkeypatch, payload, expected):
+    from colab_cli_win.commands.execution import _read_piped_code
+
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.delenv("PYTHONIOENCODING", raising=False)
+    monkeypatch.setattr(
+        sys, "stdin", io.TextIOWrapper(io.BytesIO(payload), encoding="gbk")
+    )
+    assert _read_piped_code() == expected
 
 
 @pytest.fixture
@@ -30,7 +50,7 @@ def mock_store(mock_common_state):
 @pytest.fixture
 def mock_runtime_class(mocker):
     # Patch it in the command module where it's used
-    return mocker.patch("colab_cli.commands.execution.ColabRuntime")
+    return mocker.patch("colab_cli_win.commands.execution.ColabRuntime")
 
 
 def test_cli_exec_file(mock_store, mock_runtime_class, mock_common_state, tmp_path):
@@ -47,7 +67,7 @@ def test_cli_exec_file(mock_store, mock_runtime_class, mock_common_state, tmp_pa
     mock_runtime.execute_code.return_value = [{"text": "hello\n"}]
 
     script = tmp_path / "script.py"
-    script.write_text("print('hello')")
+    script.write_text("print('训练')", encoding="utf-8-sig")
 
     result = runner.invoke(app, ["exec", "-s", "s1", "-f", str(script)])
     assert result.exit_code == 0
@@ -61,7 +81,7 @@ def test_cli_exec_file(mock_store, mock_runtime_class, mock_common_state, tmp_pa
         "os.makedirs('/content', exist_ok=True); os.chdir('/content')"
     )
     mock_runtime.execute_code.assert_any_call(
-        "print('hello')", output_hook=ANY, timeout=30.0
+        "print('训练')", output_hook=ANY, timeout=30.0
     )
 
 
@@ -216,14 +236,14 @@ def test_cli_exec_no_input(mock_store, mock_common_state, mocker):
     mock_common_state.resolve_session.return_value = "s1"
 
     # Mock is_stdin_tty to True to trigger the "No input provided" error
-    mocker.patch("colab_cli.commands.execution.is_stdin_tty", return_value=True)
+    mocker.patch("colab_cli_win.commands.execution.is_stdin_tty", return_value=True)
 
     result = runner.invoke(app, ["exec", "-s", "s1"])
     assert result.exit_code == 1
     assert "No input provided" in result.output
 
 
-@patch("colab_cli.commands.execution.handle_image")
+@patch("colab_cli_win.commands.execution.handle_image")
 def test_cli_exec_outputs(
     mock_handle_image, mock_store, mock_runtime_class, mock_common_state
 ):

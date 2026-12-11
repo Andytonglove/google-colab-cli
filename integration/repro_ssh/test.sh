@@ -13,40 +13,40 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Integration Test: `colab ssh`
+# Integration Test: `colab-cli-win ssh`
 #
 # Part A (offline, always runs; no VM): `--help` advertises the documented
 #   flags, and an unknown session exits 2 with an actionable message.
 #
 # Part B (live; runs when auth is available; allocates a CPU VM): a genuine
-#   end-to-end. `colab ssh --proxy-mode` is non-interactive, so we use it as an
+#   end-to-end. `colab-cli-win ssh --proxy-mode` is non-interactive, so we use it as an
 #   OpenSSH ProxyCommand and run a real remote command over the WebSocket
 #   bridge. This exercises the SAME connect -> pubkey-header -> handshake ->
 #   bridge path as the interactive shell, minus the TTY:
-#     colab new -> substrate check (sshd up) -> `ssh root@... "whoami"` over the
+#     colab-cli-win new -> substrate check (sshd up) -> `ssh root@... "whoami"` over the
 #     bridge -> assert it ran as root on the runtime -> RSA-key rejection ->
-#     colab stop -> assert no orphan VM.
+#     colab-cli-win stop -> assert no orphan VM.
 
 # Do not `set -e`: we capture failures explicitly so cleanup always runs.
 set -u
 
 # ---------- Part A: offline smoke (always runs, no VM) -----------------------
-echo "== A1: colab ssh --help advertises the documented flags =="
-HELP="$(uv run colab ssh --help 2>&1)"
+echo "== A1: colab-cli-win ssh --help advertises the documented flags =="
+HELP="$(uv run colab-cli-win ssh --help 2>&1)"
 echo "$HELP"
 
 fail=0
 for needle in "--proxy-mode" "--identity" "--session" "--gpu" "--tpu" "--rm" \
   "Connect to a Colab runtime via SSH"; do
   if ! printf '%s' "$HELP" | grep -q -- "$needle"; then
-    echo "FAIL: '$needle' missing from 'colab ssh --help'"
+    echo "FAIL: '$needle' missing from 'colab-cli-win ssh --help'"
     fail=1
   fi
 done
 
 echo "== A2: an unknown session exits 2 with an actionable message (offline) =="
 OFFLINE_CFG="$(mktemp -d)/sessions.json"
-A2_OUT="$(uv run colab --config "$OFFLINE_CFG" ssh -s ghost-no-such-session 2>&1)"
+A2_OUT="$(uv run colab-cli-win --config "$OFFLINE_CFG" ssh -s ghost-no-such-session 2>&1)"
 A2_RC=$?
 echo "$A2_OUT"
 if [ "$A2_RC" -ne 2 ]; then
@@ -67,7 +67,7 @@ echo "OFFLINE SMOKE PASSED"
 # ---------- Part B: live end-to-end (needs auth + a VM) ----------------------
 # OAuth2 is usable if a token is cached in the OS keyring.
 has_oauth2_token() {
-  timeout 10 uv run python -c "import sys, keyring; sys.exit(0 if keyring.get_password('google-colab-cli', 'oauth_token') else 1)" > /dev/null 2>&1
+  timeout 10 uv run python -c "import sys, keyring; sys.exit(0 if keyring.get_password('colab-cli-win', 'oauth_token') else 1)" > /dev/null 2>&1
 }
 # Auth detection (mirrors integration/repro_run_command/test.sh).
 if has_oauth2_token; then
@@ -102,7 +102,7 @@ SESSION_NAME="repro-ssh-$(date +%s)"
 
 cleanup() {
   echo "[*] Cleaning up..."
-  uv run colab $AUTH_FLAGS --config "$SESSION_FILE" stop -s "$SESSION_NAME" \
+  uv run colab-cli-win $AUTH_FLAGS --config "$SESSION_FILE" stop -s "$SESSION_NAME" \
     2>/dev/null || true
   rm -rf "$TMP_DIR"
 }
@@ -112,14 +112,14 @@ trap cleanup EXIT
 ssh-keygen -t ed25519 -N "" -f "$KEY" >/dev/null
 
 echo "[*] Creating runtime '$SESSION_NAME' (REAL API CALL)..."
-if ! uv run colab $AUTH_FLAGS --config "$SESSION_FILE" new -s "$SESSION_NAME"; then
-  echo "[FAILURE] colab new failed."
+if ! uv run colab-cli-win $AUTH_FLAGS --config "$SESSION_FILE" new -s "$SESSION_NAME"; then
+  echo "[FAILURE] colab-cli-win new failed."
   exit 1
 fi
 
 echo "[*] Substrate check: is sshd listening on the runtime?"
 SUB=$(
-  cat <<'PY' | uv run colab $AUTH_FLAGS --config "$SESSION_FILE" exec -s "$SESSION_NAME" 2>&1
+  cat <<'PY' | uv run colab-cli-win $AUTH_FLAGS --config "$SESSION_FILE" exec -s "$SESSION_NAME" 2>&1
 import subprocess
 cmd = "pgrep -x sshd >/dev/null && echo SSHD_UP || echo SSHD_DOWN"
 print(subprocess.run(["bash", "-lc", cmd], capture_output=True, text=True).stdout.strip())
@@ -136,7 +136,7 @@ fi
 
 echo "[*] End-to-end: run a remote command over --proxy-mode (non-interactive)."
 MARKER="ssh-ok-$$-$RANDOM"
-PROXY="uv run colab $AUTH_FLAGS --config $SESSION_FILE ssh --proxy-mode -s $SESSION_NAME -i $KEY"
+PROXY="uv run colab-cli-win $AUTH_FLAGS --config $SESSION_FILE ssh --proxy-mode -s $SESSION_NAME -i $KEY"
 E2E_OUT=$(
   timeout 120 ssh -F /dev/null \
     -o "ProxyCommand=$PROXY" \
@@ -165,16 +165,16 @@ if ! echo "$E2E_OUT" | grep -q "$MARKER"; then
 fi
 echo "[SUCCESS] Handshake + pubkey-auth + bridge + remote exec all work."
 
-echo "[*] End-to-end: colab ssh -i <key>.pub -- CMD (public key path)."
+echo "[*] End-to-end: colab-cli-win ssh -i <key>.pub -- CMD (public key path)."
 PUB_MARKER="ssh-pub-ok-$$-$RANDOM"
 PUB_OUT=$(
-  timeout 120 uv run colab $AUTH_FLAGS --config "$SESSION_FILE" ssh \
+  timeout 120 uv run colab-cli-win $AUTH_FLAGS --config "$SESSION_FILE" ssh \
     -s "$SESSION_NAME" -i "$KEY.pub" -- "whoami; echo $PUB_MARKER" </dev/null 2>&1
 )
 PUB_RC=$?
 echo "$PUB_OUT"
 if [ "$PUB_RC" -ne 0 ] || ! echo "$PUB_OUT" | grep -q "$PUB_MARKER"; then
-  echo "[FAILURE] colab ssh -i <key>.pub -- CMD failed (rc=$PUB_RC)."
+  echo "[FAILURE] colab-cli-win ssh -i <key>.pub -- CMD failed (rc=$PUB_RC)."
   exit 1
 fi
 echo "[SUCCESS] --identity with .pub suffix works end-to-end."
@@ -182,7 +182,7 @@ echo "[SUCCESS] --identity with .pub suffix works end-to-end."
 echo "[*] Negative: an RSA key is rejected by the server (non-interactive)."
 ssh-keygen -t rsa -b 2048 -N "" -f "$RSA_KEY" >/dev/null
 RSA_OUT=$(
-  uv run colab $AUTH_FLAGS --config "$SESSION_FILE" ssh --proxy-mode \
+  uv run colab-cli-win $AUTH_FLAGS --config "$SESSION_FILE" ssh --proxy-mode \
     -s "$SESSION_NAME" -i "$RSA_KEY" </dev/null 2>&1
 )
 echo "$RSA_OUT"
@@ -194,8 +194,8 @@ fi
 echo "[SUCCESS] RSA key correctly rejected with an actionable message."
 
 echo "[*] Stopping session (REAL API CALL)..."
-uv run colab $AUTH_FLAGS --config "$SESSION_FILE" stop -s "$SESSION_NAME"
-SESSIONS_OUT=$(uv run colab $AUTH_FLAGS --config "$SESSION_FILE" sessions 2>&1)
+uv run colab-cli-win $AUTH_FLAGS --config "$SESSION_FILE" stop -s "$SESSION_NAME"
+SESSIONS_OUT=$(uv run colab-cli-win $AUTH_FLAGS --config "$SESSION_FILE" sessions 2>&1)
 echo "$SESSIONS_OUT"
 if ! echo "$SESSIONS_OUT" | grep -q "No active sessions found on server."; then
   echo "[FAILURE] After stop, the server still reports active sessions"

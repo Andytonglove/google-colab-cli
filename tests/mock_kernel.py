@@ -23,7 +23,7 @@ import queue
 import threading
 from unittest.mock import MagicMock
 
-from colab_cli import runtime as runtime_module
+from colab_cli_win import runtime as runtime_module
 
 REQUEST = "req-1"
 _msg_ids = itertools.count()

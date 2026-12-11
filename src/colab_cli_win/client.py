@@ -27,12 +27,12 @@ from urllib.parse import urljoin, urlparse
 import requests
 from pydantic import BaseModel, Field, TypeAdapter
 
-from colab_cli.consumption import (
+from colab_cli_win.consumption import (
     CcuInfo,
     ConsumptionUserInfo,
     consumption_user_info_from_tunnel,
 )
-from colab_cli.utils import get_status_code
+from colab_cli_win.utils import get_status_code
 
 # Standard Colab Headers
 ACCEPT_JSON_HEADER = {"key": "Accept", "value": "application/json"}
@@ -265,7 +265,7 @@ class Client:
             self.settings_store.save(settings)
             if settings.public_api_supported:
                 return " (Tunnel API access denied; pass --public-api to use the Public API)"
-        return " (Run 'colab test-public-api' or 'colab whoami' to check auth access)"
+        return " (Run 'colab test-public-api' or 'colab-cli-win whoami' to check auth access)"
 
     def _strip_xssi_prefix(self, v: str) -> str:
         if not v.startswith(XSSI_PREFIX):

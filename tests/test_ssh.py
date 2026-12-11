@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Tests for `colab ssh`.
+"""Tests for `colab-cli-win ssh`.
 
 Covers WebSocket URL construction, pubkey resolution (--identity vs ~/.ssh
 scan, including its failure paths), per-status error-message mapping, the
@@ -29,9 +29,9 @@ import sys
 import threading
 from unittest.mock import MagicMock
 
-from colab_cli.auth import AuthProvider
-from colab_cli.cli import app
-from colab_cli.commands import ssh as ssh_module
+from colab_cli_win.auth import AuthProvider
+from colab_cli_win.cli import app
+from colab_cli_win.commands import ssh as ssh_module
 import pytest
 import typer
 from typer.testing import CliRunner
@@ -224,26 +224,26 @@ def test_explain_handshake_failure_mapping(status, body, must_contain):
 
 
 _FALLBACK_429 = (
-    "Already-active SSH session (HTTP 429): another `colab ssh` is "
+    "Already-active SSH session (HTTP 429): another `colab-cli-win ssh` is "
     "connected to this runtime. Disconnect it and retry. "
     "If the previous client died, retry with `--force`."
 )
 _LIMIT_BODY_PREFIX = b'{"error":"already-active-session","limit":'
 _LIMIT_1_TEXT = (
     "SSH session limit reached (HTTP 429): 1 of 1 SSH sessions in use on "
-    "this runtime. Close another `colab ssh` or IDE connection to it and "
+    "this runtime. Close another `colab-cli-win ssh` or IDE connection to it and "
     "retry. If the previous client died, retry with `--force`. "
     "The limit depends on your Colab plan."
 )
 _LIMIT_2_TEXT = (
     "SSH session limit reached (HTTP 429): 2 of 2 SSH sessions in use on "
-    "this runtime. Close another `colab ssh` or IDE connection to it and "
+    "this runtime. Close another `colab-cli-win ssh` or IDE connection to it and "
     "retry. If the previous client died, retry with `--force`. "
     "The limit depends on your Colab plan."
 )
 _LIMIT_4_TEXT = (
     "SSH session limit reached (HTTP 429): 4 of 4 SSH sessions in use on "
-    "this runtime. Close another `colab ssh` or IDE connection to it and "
+    "this runtime. Close another `colab-cli-win ssh` or IDE connection to it and "
     "retry. If the previous client died, retry with `--force`. "
     "The limit depends on your Colab plan."
 )
@@ -466,7 +466,7 @@ def test_proxy_command_round_trips_through_the_shell(name, identity, mocker):
     assert argv[:7] == [
         sys.executable,
         "-m",
-        "colab_cli.cli",
+        "colab_cli_win.cli",
         "ssh",
         "--proxy-mode",
         "-s",
@@ -508,9 +508,9 @@ def test_resolve_session(mock_common_state, found):
     ids=["generic-swallowed", "typer-exit-reraised"],
 )
 def test_stop_session_error_handling(mocker, capsys, exc, expect_raises):
-    """A failed `colab stop` during --rm must not crash the shell, except that
+    """A failed `colab-cli-win stop` during --rm must not crash the shell, except that
     a `typer.Exit` (a deliberate exit) is allowed to propagate."""
-    mocker.patch("colab_cli.commands.session.stop", side_effect=exc)
+    mocker.patch("colab_cli_win.commands.session.stop", side_effect=exc)
     if expect_raises:
         with pytest.raises(typer.Exit):
             ssh_module._stop_session("s1")
@@ -549,7 +549,7 @@ def test_ssh_proxy_mode_calls_websocket(mock_common_state, mocker):
 
 
 def test_ssh_interactive_mode_calls_ssh_subprocess(mock_common_state, mocker):
-    """Bare `colab ssh -s S` spawns ssh subprocess; does NOT bridge directly."""
+    """Bare `colab-cli-win ssh -s S` spawns ssh subprocess; does NOT bridge directly."""
     sess = _make_session()
     mock_common_state.resolve_session.return_value = "s1"
     mock_common_state.store.get.return_value = sess
@@ -657,7 +657,7 @@ def test_proxy_command_keeps_global_options(
     if config:
         global_args = [*global_args, os.path.abspath(config)]
     assert argv == [
-        *[sys.executable, "-m", "colab_cli.cli", *global_args, "ssh"],
+        *[sys.executable, "-m", "colab_cli_win.cli", *global_args, "ssh"],
         *["--proxy-mode", "-s", "s", "--colab-internal-mode", "interactive"],
     ]
 
@@ -698,7 +698,7 @@ def test_kill_stale_sshd_body(mock_common_state, mocker):
     sess.kernel_id = "k123"
     mockRt = MagicMock()
     mockRt.execute_code.return_value = []
-    rtCls = mocker.patch("colab_cli.runtime.ColabRuntime", return_value=mockRt)
+    rtCls = mocker.patch("colab_cli_win.runtime.ColabRuntime", return_value=mockRt)
 
     ssh_module._killStaleSshd(sess)
 

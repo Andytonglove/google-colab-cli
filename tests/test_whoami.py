@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Tests for the developer-only `colab whoami` command.
+"""Tests for the developer-only `colab-cli-win whoami` command.
 
 This is a debugging aid that resolves the active credentials, mints an access
 token, and queries Google's tokeninfo endpoint to print the human-readable
@@ -25,8 +25,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from colab_cli.cli import main
-from colab_cli.auth import AuthProvider
+from colab_cli_win.cli import main
+from colab_cli_win.auth import AuthProvider
 
 
 # Unambiguously-fake placeholders so credential-scanner pre-commit hooks
@@ -68,7 +68,7 @@ def test_whoami_prints_human_readable_summary(mock_common_state, capsys):
         "audience": "32555940559.apps.googleusercontent.com",
     }
 
-    with patch("colab_cli.auth.get_credentials", return_value=_fake_authed_session()):
+    with patch("colab_cli_win.auth.get_credentials", return_value=_fake_authed_session()):
         with patch("urllib.request.urlopen") as mock_urlopen:
             cm = MagicMock()
             cm.__enter__ = MagicMock(return_value=cm)
@@ -98,7 +98,7 @@ def test_whoami_handles_tokeninfo_error_gracefully(mock_common_state, capsys):
     """
     mock_common_state.auth_provider = AuthProvider.ADC
 
-    with patch("colab_cli.auth.get_credentials", return_value=_fake_authed_session()):
+    with patch("colab_cli_win.auth.get_credentials", return_value=_fake_authed_session()):
         with patch("urllib.request.urlopen") as mock_urlopen:
             import urllib.error
 
@@ -122,8 +122,8 @@ def test_whoami_handles_tokeninfo_error_gracefully(mock_common_state, capsys):
 
 
 def test_whoami_is_hidden_from_top_level_help(mock_common_state, capsys):
-    """`colab --help` should not list `whoami` (it's a developer tool).
-    Also asserts that `colab whoami --help` still works (the command is
+    """`colab-cli-win --help` should not list `whoami` (it's a developer tool).
+    Also asserts that `colab-cli-win whoami --help` still works (the command is
     hidden, not removed)."""
     # `--help` exits 0
     with patch.object(sys, "argv", ["colab", "--help"]):
@@ -132,17 +132,17 @@ def test_whoami_is_hidden_from_top_level_help(mock_common_state, capsys):
         assert error.value.code == 0
     out = capsys.readouterr().out
     assert "whoami" not in out, (
-        f"`whoami` should be hidden from `colab --help`, but appeared in:\n{out}"
+        f"`whoami` should be hidden from `colab-cli-win --help`, but appeared in:\n{out}"
     )
 
-    # Confirm `colab whoami --help` is still reachable.
+    # Confirm `colab-cli-win whoami --help` is still reachable.
     with patch.object(sys, "argv", ["colab", "whoami", "--help"]):
         with pytest.raises(SystemExit) as error:
             main()
         assert error.value.code == 0
     out2 = capsys.readouterr().out
     assert "whoami" in out2.lower(), (
-        f"`colab whoami --help` should describe the command, got:\n{out2}"
+        f"`colab-cli-win whoami --help` should describe the command, got:\n{out2}"
     )
 
 
@@ -154,7 +154,7 @@ def test_whoami_refreshes_credentials_before_reading_token(mock_common_state):
     mock_common_state.auth_provider = AuthProvider.ADC
     sess = _fake_authed_session(token="TEST-TOKEN-AFTER-REFRESH")
 
-    with patch("colab_cli.auth.get_credentials", return_value=sess):
+    with patch("colab_cli_win.auth.get_credentials", return_value=sess):
         with patch("urllib.request.urlopen") as mock_urlopen:
             cm = MagicMock()
             cm.__enter__ = MagicMock(return_value=cm)

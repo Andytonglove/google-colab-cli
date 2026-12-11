@@ -17,8 +17,8 @@ from unittest.mock import MagicMock, patch, ANY
 import pytest
 from typer.testing import CliRunner
 
-from colab_cli.cli import app
-from colab_cli.repl import ColabREPL
+from colab_cli_win.cli import app
+from colab_cli_win.repl import ColabREPL
 
 runner = CliRunner()
 
@@ -31,10 +31,10 @@ def mock_store(mock_common_state):
 @pytest.fixture
 def mock_runtime_class(mocker):
     # Patch it in the command module where it's used
-    return mocker.patch("colab_cli.commands.execution.ColabRuntime")
+    return mocker.patch("colab_cli_win.commands.execution.ColabRuntime")
 
 
-@patch("colab_cli.repl.handle_image")
+@patch("colab_cli_win.repl.handle_image")
 def test_repl_display_output(mock_handle_image, capsys):
     runtime = MagicMock()
     repl_inst = ColabREPL(runtime)
@@ -100,10 +100,10 @@ def test_cli_repl_interactive(
     mock_common_state.resolve_session.return_value = "s1"
 
     # Mock is_stdin_tty to True to follow the interactive path
-    mocker.patch("colab_cli.commands.execution.is_stdin_tty", return_value=True)
+    mocker.patch("colab_cli_win.commands.execution.is_stdin_tty", return_value=True)
 
     # Simulate TTY for interactive REPL
-    with patch("colab_cli.repl.ColabREPL") as mock_repl_class:
+    with patch("colab_cli_win.repl.ColabREPL") as mock_repl_class:
         # Mock run to prevent infinite loop or errors
         mock_repl_class.return_value.run.return_value = None
         runner.invoke(app, ["repl", "-s", "s1"])
@@ -157,7 +157,7 @@ def test_repl_print_info_error(capsys):
     repl_inst.print_error("err_msg")
 
 
-@patch("colab_cli.repl.handle_image")
+@patch("colab_cli_win.repl.handle_image")
 def test_repl_display_output_image_suppress_text(mock_handle_image, capsys):
     repl_inst = ColabREPL(MagicMock())
     output = {"data": {"image/png": "png_data", "text/plain": "<Figure size>"}}

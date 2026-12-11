@@ -19,7 +19,7 @@ import pytest
 from rich.markdown import Markdown
 from rich.text import Text
 
-from colab_cli.utils import (
+from colab_cli_win.utils import (
     handle_image,
     open_url_in_browser,
     print_kitty,
@@ -27,7 +27,7 @@ from colab_cli.utils import (
 )
 
 
-@patch("colab_cli.utils.sys.stdout.isatty", return_value=True)
+@patch("colab_cli_win.utils.sys.stdout.isatty", return_value=True)
 def test_print_kitty_emits_escape_sequence_on_tty(_mock_isatty, capsys):
     print_kitty(b"fake-png-bytes")
     captured = capsys.readouterr()
@@ -36,11 +36,11 @@ def test_print_kitty_emits_escape_sequence_on_tty(_mock_isatty, capsys):
     assert b64 in captured.out
 
 
-@patch("colab_cli.utils.sys.stdout.isatty", return_value=False)
+@patch("colab_cli_win.utils.sys.stdout.isatty", return_value=False)
 def test_print_kitty_silent_when_stdout_not_tty(_mock_isatty, capsys):
     """Kitty graphics escape sequences are useless and visually corrupt the
-    output when stdout is redirected (e.g. `colab exec ... > log.txt`,
-    `colab exec ... | grep ...`, or any non-Kitty terminal). When stdout is
+    output when stdout is redirected (e.g. `colab-cli-win exec ... > log.txt`,
+    `colab-cli-win exec ... | grep ...`, or any non-Kitty terminal). When stdout is
     not a TTY, print_kitty must not emit anything.
     """
     print_kitty(b"fake-png-bytes")
@@ -50,8 +50,8 @@ def test_print_kitty_silent_when_stdout_not_tty(_mock_isatty, capsys):
     )
 
 
-@patch("colab_cli.utils.tempfile.NamedTemporaryFile")
-@patch("colab_cli.utils.print_kitty")
+@patch("colab_cli_win.utils.tempfile.NamedTemporaryFile")
+@patch("colab_cli_win.utils.print_kitty")
 def test_handle_image(mock_print_kitty, mock_tempfile, capsys):
     mock_tmp = MagicMock()
     mock_tmp.name = "/tmp/fake.png"
@@ -92,18 +92,18 @@ def test_render_display_data_none():
     assert render_display_data({"image/png": "..."}) is None
 
 
-@patch("colab_cli.utils.webbrowser.open", return_value=True)
+@patch("colab_cli_win.utils.webbrowser.open", return_value=True)
 def test_open_url_in_browser_reports_success(mock_open):
     assert open_url_in_browser("https://example.com/auth") is True
     mock_open.assert_called_once_with("https://example.com/auth")
 
 
-@patch("colab_cli.utils.webbrowser.open", return_value=False)
+@patch("colab_cli_win.utils.webbrowser.open", return_value=False)
 def test_open_url_in_browser_headless_returns_false(mock_open):
     """No browser opener (SSH, containers, CI) must not raise."""
     assert open_url_in_browser("https://example.com/auth") is False
 
 
-@patch("colab_cli.utils.webbrowser.open", side_effect=OSError("no opener"))
+@patch("colab_cli_win.utils.webbrowser.open", side_effect=OSError("no opener"))
 def test_open_url_in_browser_swallows_opener_errors(mock_open):
     assert open_url_in_browser("https://example.com/auth") is False

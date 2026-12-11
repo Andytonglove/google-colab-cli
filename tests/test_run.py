@@ -12,8 +12,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Tests for `colab run <script.py> [args...]` — shebang-friendly one-shot
-execution that bundles `colab new` + `colab exec` + `colab stop`.
+"""Tests for `colab-cli-win run <script.py> [args...]` — shebang-friendly one-shot
+execution that bundles `colab-cli-win new` + `colab-cli-win exec` + `colab-cli-win stop`.
 """
 
 from datetime import datetime, timezone
@@ -23,8 +23,8 @@ import pytest
 import requests
 from typer.testing import CliRunner
 
-from colab_cli.cli import app
-from colab_cli.client import (
+from colab_cli_win.cli import app
+from colab_cli_win.client import (
     Accelerator,
     ColabRequestError,
     PostAssignmentResponse,
@@ -32,7 +32,7 @@ from colab_cli.client import (
     TooManyAssignmentsError,
     Variant,
 )
-from colab_cli.state import SessionState
+from colab_cli_win.state import SessionState
 
 runner = CliRunner()
 
@@ -50,7 +50,7 @@ def mock_store(mock_common_state):
 @pytest.fixture
 def mock_runtime_class(mocker):
     """Patch ColabRuntime in the run module specifically."""
-    return mocker.patch("colab_cli.commands.run.ColabRuntime")
+    return mocker.patch("colab_cli_win.commands.run.ColabRuntime")
 
 
 @pytest.fixture
@@ -84,7 +84,7 @@ def test_run_basic_flow(
     assign_response,
     script_path,
 ):
-    """`colab run script.py` should: assign, exec, unassign."""
+    """`colab-cli-win run script.py` should: assign, exec, unassign."""
     mock_client.assign.return_value = assign_response
     mock_runtime = mock_runtime_class.return_value
     mock_runtime.execute_code.return_value = []
@@ -135,7 +135,7 @@ def test_run_high_mem_passes_shape_to_assign(
     )
     assert result.exit_code == 0, result.output
 
-    from colab_cli.client import Shape
+    from colab_cli_win.client import Shape
 
     _, kwargs = mock_client.assign.call_args
     assert kwargs["shape"] == Shape.HIGH_RAM
@@ -201,7 +201,7 @@ def test_run_read_timeout_shows_friendly_error_and_exits(
     assert result.exit_code == 1
     assert isinstance(result.exception, SystemExit)
     assert "timed out" in result.output.lower()
-    assert "colab sessions" in result.output
+    assert "colab-cli-win sessions" in result.output
     mock_client.unassign.assert_not_called()
     mock_store.add.assert_not_called()
 
@@ -510,7 +510,7 @@ def test_run_teardown_keeps_local_session_when_unassign_fails(
     ]
     assert not terminated_events
     assert "Failed to stop session 'demo'" in result.stderr
-    assert "colab stop -s demo" in result.stderr
+    assert "colab-cli-win stop -s demo" in result.stderr
     assert "Session terminated." not in result.stderr
 
 
@@ -536,7 +536,7 @@ def test_run_teardown_keeps_local_session_when_execute_and_unassign_fail(
     assert result.exit_code != 0
     mock_client.unassign.assert_called_once_with("ep-123")
     mock_store.remove.assert_not_called()
-    assert "colab stop -s demo" in result.stderr
+    assert "colab-cli-win stop -s demo" in result.stderr
 
 
 # ---------------------------------------------------------------------------
@@ -551,7 +551,7 @@ def test_run_with_gpu_flag(
     assign_response,
     script_path,
 ):
-    """`colab run --gpu T4 script.py` must request a T4 GPU."""
+    """`colab-cli-win run --gpu T4 script.py` must request a T4 GPU."""
     mock_client.assign.return_value = assign_response
     mock_runtime = mock_runtime_class.return_value
     mock_runtime.execute_code.return_value = []
@@ -599,7 +599,7 @@ def test_run_with_tpu_flag(
     assign_response,
     script_path,
 ):
-    """`colab run --tpu v5e1 script.py` must request a TPU."""
+    """`colab-cli-win run --tpu v5e1 script.py` must request a TPU."""
     mock_client.assign.return_value = assign_response
     mock_runtime = mock_runtime_class.return_value
     mock_runtime.execute_code.return_value = []
@@ -804,7 +804,7 @@ def test_run_with_timeout_flag(
     assign_response,
     script_path,
 ):
-    """`colab run --timeout 3600 script.py` must pass timeout down to the runtime."""
+    """`colab-cli-win run --timeout 3600 script.py` must pass timeout down to the runtime."""
     mock_client.assign.return_value = assign_response
     mock_runtime = mock_runtime_class.return_value
     mock_runtime.execute_code.return_value = []
@@ -819,3 +819,13 @@ def test_run_with_timeout_flag(
     code_calls = mock_runtime.execute_code.call_args_list
     body_call = next(c for c in code_calls if "hello from script" in c.args[0])
     assert body_call.kwargs.get("timeout") == 3600.0
+
+
+def test_script_payload_accepts_utf8_bom(tmp_path):
+    from colab_cli_win.commands.run import _build_script_payload
+
+    script = tmp_path / "train.py"
+    script.write_text("print('训练')\n", encoding="utf-8-sig")
+    payload = _build_script_payload(str(script), [])
+    compile(payload, str(script), "exec")
+    assert "print('训练')" in payload

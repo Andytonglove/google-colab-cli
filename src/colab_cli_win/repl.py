@@ -13,19 +13,21 @@
 # limitations under the License.
 
 import datetime
+import sys
 from typing import Any, List, Optional
 
 from prompt_toolkit import PromptSession
 from prompt_toolkit.history import InMemoryHistory
 from prompt_toolkit.key_binding import KeyBindings
 from prompt_toolkit.lexers import PygmentsLexer
+from prompt_toolkit.output.plain_text import PlainTextOutput
 from prompt_toolkit.styles import Style
 from pygments.lexers.python import PythonLexer
 from rich.console import Console
 from rich.text import Text
 
-from colab_cli.runtime import ColabRuntime
-from colab_cli.utils import handle_image, render_display_data
+from colab_cli_win.runtime import ColabRuntime
+from colab_cli_win.utils import handle_image, render_display_data
 
 
 class ColabREPL:
@@ -53,13 +55,7 @@ class ColabREPL:
         def _(event):
             event.current_buffer.insert_text("\n")
 
-        self.session = PromptSession(
-            history=InMemoryHistory(),
-            lexer=PygmentsLexer(PythonLexer),
-            include_default_pygments_style=False,
-            key_bindings=self.kb,
-            multiline=True,
-        )
+        self.session: Optional[PromptSession] = None
         self.style = Style.from_dict(
             {
                 "prompt": "bold blue",
@@ -110,7 +106,7 @@ class ColabREPL:
 
     def execute(self, code: str):
         if self.session_name:
-            from colab_cli.common import state
+            from colab_cli_win.common import state
 
             s = state.store.get(self.session_name)
             if s:
@@ -139,6 +135,18 @@ class ColabREPL:
             self.print_error(f"Execution failed: {e}")
 
     def run(self):
+        if self.session is None:
+            output = None
+            if sys.platform == "win32" and not sys.stdout.isatty():
+                output = PlainTextOutput(sys.stdout)
+            self.session = PromptSession(
+                history=InMemoryHistory(),
+                lexer=PygmentsLexer(PythonLexer),
+                include_default_pygments_style=False,
+                key_bindings=self.kb,
+                multiline=True,
+                output=output,
+            )
         self.console.print("Python 3 (Google Colab Runtime)\nType /quit to exit.")
 
         while True:

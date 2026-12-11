@@ -15,8 +15,8 @@
 import pytest
 import typer
 
-from colab_cli.client import Accelerator, Shape, Variant
-from colab_cli.commands.session import resolve_runtime_options
+from colab_cli_win.client import Accelerator, Shape, Variant
+from colab_cli_win.commands.session import resolve_runtime_options
 
 
 @pytest.mark.parametrize(

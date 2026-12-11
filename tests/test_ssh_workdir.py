@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""`colab ssh` interactive shell: lands in /content and forwards --identity.
+"""`colab-cli-win ssh` interactive shell: lands in /content and forwards --identity.
 
 An SSH login lands in root's home (/root); Colab users expect /content (where
 notebooks + uploads live). `_run_interactive_ssh` forces a PTY and runs a remote
@@ -22,7 +22,7 @@ command that `cd`s to /content before exec'ing the login shell, and threads
 
 from unittest.mock import MagicMock
 
-from colab_cli.commands import ssh as ssh_module
+from colab_cli_win.commands import ssh as ssh_module
 import pytest
 
 

@@ -16,7 +16,7 @@
 set -e
 
 # Integration Test: Plot Redirection
-# Verifies that 'colab exec --output-image' correctly intercepts and saves plots.
+# Verifies that 'colab-cli-win exec --output-image' correctly intercepts and saves plots.
 
 SESSION_NAME="repro-plot-$(date +%s)"
 OUTPUT_FILE="intercepted_plot.png"
@@ -25,7 +25,7 @@ SCRIPT_FILE="plot_gen.py"
 # Cleanup on exit
 cleanup() {
     echo "[*] Cleaning up..."
-    colab stop -s "$SESSION_NAME" || true
+    colab-cli-win stop -s "$SESSION_NAME" || true
     rm -f "$SCRIPT_FILE" "$OUTPUT_FILE"
 }
 trap cleanup EXIT
@@ -45,11 +45,11 @@ plt.show()
 EOF
 
 echo "[*] Starting session..."
-colab new -s "$SESSION_NAME"
+colab-cli-win new -s "$SESSION_NAME"
 
 echo "[*] Running execution with plot redirection..."
 # Note: On a fresh VM, this may trigger the retry logic.
-colab exec -s "$SESSION_NAME" -f "$SCRIPT_FILE" --output-image "$OUTPUT_FILE"
+colab-cli-win exec -s "$SESSION_NAME" -f "$SCRIPT_FILE" --output-image "$OUTPUT_FILE"
 
 if [ -f "$OUTPUT_FILE" ]; then
     echo "[SUCCESS] Plot intercepted and saved to $OUTPUT_FILE"

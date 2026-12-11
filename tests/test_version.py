@@ -16,13 +16,13 @@ from importlib.metadata import PackageNotFoundError
 from typer.testing import CliRunner
 from unittest.mock import patch
 
-from colab_cli.cli import app
+from colab_cli_win.cli import app
 
 runner = CliRunner()
 
 
 def test_version_installed():
-    with patch("colab_cli.auto_update.installed_version") as mock_version:
+    with patch("colab_cli_win.auto_update.installed_version") as mock_version:
         mock_version.return_value = "0.2.0"
         result = runner.invoke(app, ["version"])
         assert result.exit_code == 0
@@ -30,11 +30,11 @@ def test_version_installed():
         # Guard against a silent regression if the PyPI distribution name
         # changes again: importlib.metadata.version() must be called with
         # the distribution name exactly as it appears in pyproject.toml.
-        mock_version.assert_called_with("google-colab-cli")
+        mock_version.assert_called_with("colab-cli-win")
 
 
 def test_version_git_fallback():
-    with patch("colab_cli.auto_update.installed_version") as mock_version:
+    with patch("colab_cli_win.auto_update.installed_version") as mock_version:
         mock_version.side_effect = PackageNotFoundError
 
         with patch("subprocess.check_output") as mock_git:
@@ -45,7 +45,7 @@ def test_version_git_fallback():
 
 
 def test_version_unknown():
-    with patch("colab_cli.auto_update.installed_version") as mock_version:
+    with patch("colab_cli_win.auto_update.installed_version") as mock_version:
         mock_version.side_effect = PackageNotFoundError
 
         with patch("subprocess.check_output") as mock_git:

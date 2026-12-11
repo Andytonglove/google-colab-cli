@@ -15,13 +15,13 @@
 from unittest.mock import MagicMock, mock_open, patch
 import pytest
 from typer.testing import CliRunner
-from colab_cli.cli import app
-from colab_cli.commands.automation import (
+from colab_cli_win.cli import app
+from colab_cli_win.commands.automation import (
     _parse_propagation_response,
     drive_propagation_failure_message,
 )
-from colab_cli.commands.automation import show_drive_auth_url
-from colab_cli.state import SessionState
+from colab_cli_win.commands.automation import show_drive_auth_url
+from colab_cli_win.state import SessionState
 
 runner = CliRunner()
 
@@ -44,8 +44,8 @@ def mock_session():
     )
 
 
-@patch("colab_cli.commands.automation.ColabRuntime")
-@patch("colab_cli.common.state")
+@patch("colab_cli_win.commands.automation.ColabRuntime")
+@patch("colab_cli_win.common.state")
 def test_cli_auth(mock_state, mock_runtime_class, mock_session):
     mock_state.get_session.return_value = mock_session
     mock_state.resolve_session.return_value = "test-session"
@@ -69,8 +69,8 @@ def test_cli_auth(mock_state, mock_runtime_class, mock_session):
     assert "auth.authenticate_user()" in called_code
 
 
-@patch("colab_cli.commands.automation.ColabRuntime")
-@patch("colab_cli.common.state")
+@patch("colab_cli_win.commands.automation.ColabRuntime")
+@patch("colab_cli_win.common.state")
 def test_cli_install(mock_state, mock_runtime_class, mock_session):
     mock_state.get_session.return_value = mock_session
     mock_state.resolve_session.return_value = "test-session"
@@ -93,8 +93,8 @@ def test_cli_install(mock_state, mock_runtime_class, mock_session):
     assert "numpy" in called_code
 
 
-@patch("colab_cli.commands.automation.ColabRuntime")
-@patch("colab_cli.common.state")
+@patch("colab_cli_win.commands.automation.ColabRuntime")
+@patch("colab_cli_win.common.state")
 def test_cli_drivemount(mock_state, mock_runtime_class, mock_session):
     mock_state.get_session.return_value = mock_session
     mock_state.resolve_session.return_value = "test-session"
@@ -119,10 +119,10 @@ def test_cli_drivemount(mock_state, mock_runtime_class, mock_session):
     assert kwargs.get("timeout") is not None and kwargs["timeout"] >= 300
 
 
-@patch("colab_cli.commands.automation.ColabRuntime")
-@patch("colab_cli.common.state")
+@patch("colab_cli_win.commands.automation.ColabRuntime")
+@patch("colab_cli_win.common.state")
 def test_cli_auth_uses_long_timeout(mock_state, mock_runtime_class, mock_session):
-    """`colab auth` walks the user through a paste-the-code flow that
+    """`colab-cli-win auth` walks the user through a paste-the-code flow that
     routinely takes >10s, so it must pass a generous timeout to
     runtime.execute_code or the call will TimeoutError mid-flow."""
     mock_state.get_session.return_value = mock_session
@@ -170,7 +170,7 @@ def test_drive_propagation_failure_message_is_actionable():
     message = drive_propagation_failure_message(400, {})
 
     assert "HTTP 400" in message
-    assert "colab whoami" in message
+    assert "colab-cli-win whoami" in message
     assert "different Google account" in message
     assert "<html" not in message
 
@@ -192,9 +192,9 @@ def _invoke_drivemount_and_get_hook(mock_state, mock_runtime_class, mock_session
     return mock_runtime.colab_request_hook
 
 
-@patch("colab_cli.commands.automation.get_credentials")
-@patch("colab_cli.commands.automation.ColabRuntime")
-@patch("colab_cli.common.state")
+@patch("colab_cli_win.commands.automation.get_credentials")
+@patch("colab_cli_win.commands.automation.ColabRuntime")
+@patch("colab_cli_win.common.state")
 def test_drivefs_hook_reports_400_without_raw_html(
     mock_state, mock_runtime_class, mock_creds, mock_session, capsys
 ):
@@ -215,7 +215,7 @@ def test_drivefs_hook_reports_400_without_raw_html(
 
     out = capsys.readouterr().out
     assert "HTTP 400" in out
-    assert "colab whoami" in out
+    assert "colab-cli-win whoami" in out
     assert "<html" not in out
     # The kernel is unblocked instead of hanging until the 600s timeout.
     wsclient.stdin_channel.send.assert_called_once()
@@ -225,9 +225,9 @@ def test_drivefs_hook_reports_400_without_raw_html(
     )
 
 
-@patch("colab_cli.commands.automation.get_credentials")
-@patch("colab_cli.commands.automation.ColabRuntime")
-@patch("colab_cli.common.state")
+@patch("colab_cli_win.commands.automation.get_credentials")
+@patch("colab_cli_win.commands.automation.ColabRuntime")
+@patch("colab_cli_win.common.state")
 def test_drivefs_hook_does_not_prompt_when_auth_is_not_the_cause(
     mock_state, mock_runtime_class, mock_creds, mock_session, capsys
 ):
@@ -248,9 +248,9 @@ def test_drivefs_hook_does_not_prompt_when_auth_is_not_the_cause(
     wsclient.stdin_channel.send.assert_called_once()
 
 
-@patch("colab_cli.commands.automation.get_credentials")
-@patch("colab_cli.commands.automation.ColabRuntime")
-@patch("colab_cli.common.state")
+@patch("colab_cli_win.commands.automation.get_credentials")
+@patch("colab_cli_win.commands.automation.ColabRuntime")
+@patch("colab_cli_win.common.state")
 def test_drivefs_hook_reports_token_request_failure(
     mock_state, mock_runtime_class, mock_creds, mock_session, capsys
 ):
@@ -268,9 +268,9 @@ def test_drivefs_hook_reports_token_request_failure(
     wsclient.stdin_channel.send.assert_called_once()
 
 
-@patch("colab_cli.commands.automation.get_credentials")
-@patch("colab_cli.commands.automation.ColabRuntime")
-@patch("colab_cli.common.state")
+@patch("colab_cli_win.commands.automation.get_credentials")
+@patch("colab_cli_win.commands.automation.ColabRuntime")
+@patch("colab_cli_win.common.state")
 def test_drivefs_hook_replies_after_successful_propagation(
     mock_state, mock_runtime_class, mock_creds, mock_session, capsys
 ):
@@ -293,7 +293,7 @@ def test_drivefs_hook_replies_after_successful_propagation(
     wsclient.stdin_channel.send.assert_called_once()
 
 
-@patch("colab_cli.commands.automation.open_url_in_browser", return_value=True)
+@patch("colab_cli_win.commands.automation.open_url_in_browser", return_value=True)
 def test_show_drive_auth_url_opens_browser(mock_open, capsys):
     """The consent URL is printed and handed to the browser opener."""
     url = "https://accounts.google.com/o/oauth2/v2/auth?state=abc"
@@ -305,7 +305,7 @@ def test_show_drive_auth_url_opens_browser(mock_open, capsys):
     assert "Opened the authorization page" in out
 
 
-@patch("colab_cli.commands.automation.open_url_in_browser", return_value=False)
+@patch("colab_cli_win.commands.automation.open_url_in_browser", return_value=False)
 def test_show_drive_auth_url_headless_still_prints(mock_open, capsys):
     """With no browser opener the URL must stay on screen for manual use."""
     url = "https://accounts.google.com/o/oauth2/v2/auth?state=abc"

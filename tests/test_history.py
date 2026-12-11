@@ -15,7 +15,7 @@
 import tempfile
 import shutil
 import unittest
-from colab_cli.history import HistoryLogger
+from colab_cli_win.history import HistoryLogger
 
 
 class TestHistory(unittest.TestCase):

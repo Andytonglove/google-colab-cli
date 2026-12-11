@@ -15,7 +15,6 @@
 import contextlib
 import logging
 import os
-import re
 import sys
 from datetime import datetime, timedelta, timezone
 from typing import Optional
@@ -24,11 +23,13 @@ import typer
 
 from colab_cli_win.auth import AuthProvider, get_credentials
 from colab_cli_win.client import Client, Prod, RuntimeProxyInfo
+from colab_cli_win.redaction import redact_text
 from colab_cli_win.history import HistoryLogger
 from colab_cli_win.state import (
     SessionState,
     StateStore,
     SettingsStore,
+    get_log_directory,
     make_private,
     private_opener,
 )
@@ -95,15 +96,24 @@ class State:
             )
         return self._client
 
-    def prune_session(self, name: str):
+    def prune_session(self, name: str, endpoint: str):
         """Removes a session from local state."""
-        self.store.remove(name)
-        if self._sessions and name in self._sessions:
+        removed = self.store.remove(name, endpoint=endpoint)
+        if (
+            self._sessions
+            and name in self._sessions
+            and self._sessions[name].endpoint == endpoint
+        ):
             del self._sessions[name]
-        self.history.log_event(name, "session_terminated", {"reason": "pruned"})
+        if removed:
+            self.history.log_event(name, "session_terminated", {"reason": "pruned"})
 
     def get_session(
-        self, name: str, ignore_missing_session: bool = False
+        self,
+        name: str,
+        ignore_missing_session: bool = False,
+        *,
+        prune_missing: bool = True,
     ) -> Optional[SessionState]:
         """Load a session, refreshing its runtime proxy token if it's near expiry.
 
@@ -120,9 +130,11 @@ class State:
             by_endpoint = {a.endpoint: a for a in self.client.list_assignments()}
             if s.endpoint in by_endpoint:
                 _apply_proxy_info(s, by_endpoint[s.endpoint].runtime_proxy_info)
-                self.store.add(s)
+                if not self.store.update(s, "token", "url", "token_expires_at"):
+                    s = None
             else:
-                self.prune_session(name)
+                if prune_missing:
+                    self.prune_session(name, s.endpoint)
                 s = None
 
         if s is None and not ignore_missing_session:
@@ -155,11 +167,12 @@ class State:
         pruned = 0
         for name, s in list(self._sessions.items()):
             if s.endpoint not in by_endpoint:
-                self.prune_session(name)
+                self.prune_session(name, s.endpoint)
                 pruned += 1
             else:
                 _apply_proxy_info(s, by_endpoint[s.endpoint].runtime_proxy_info)
-                self.store.add(s)
+                if not self.store.update(s, "token", "url", "token_expires_at"):
+                    del self._sessions[name]
 
         if pruned > 0:
             typer.echo(f"[colab] Pruned {pruned} stale local session(s).")
@@ -201,40 +214,12 @@ class State:
 
 state = State()
 
-_SECRET_FIELD_PATTERN = r"(?:[\w-]*token|code|code_verifier|client_secret)"
-# Each alternative has exactly one capturing group, the prefix to keep:
-# _RedactingFormatter keeps m.group(m.lastindex) and masks the rest.
-# Grouped value repeats are possessive (++) so long values use constant memory.
-_SECRET_RE = re.compile(
-    rf"""
-    # Credential header in a dict, tuple, bytes or raw line; keeps the scheme.
-    (\b(?:authorization|cookie|set-cookie|x-colab-runtime-proxy-token
-        |x-goog-colab-token)(?:['"]?\s*:|['"]\s*,)\s*(?:b?['"])?
-        (?:(?:bearer|basic)\s+)?)[^'"\r\n]+
-    # Quoted token key in JSON or a dict repr, also bytes or escaped JSON; the
-    # value runs through JSON escapes like \/ up to a quote, escaped or not.
-    |((?<![\w-])b?\\?['"]{_SECRET_FIELD_PATTERN}\\?['"]\s*:\s*b?\\?['"])
-        (?:[^'"\\]|\\[^'"])++
-    # Token key in a URL query or form body, also percent- or JSON-escaped
-    # (%3D, %253D, \u003d), at a word start or after %XX, %25XX or \uXXXX.
-    |((?:(?<![\w-])|(?<=%[0-9a-f]{{2}})|(?<=%25[0-9a-f]{{2}})
-        |(?<=\\u[0-9a-f]{{4}}))
-        {_SECRET_FIELD_PATTERN}(?:=|%(?:25)?3D|\\u003d))
-        (?:[^&\s'"#%]|%(?!(?:25)?26)[0-9a-f]{{2}})++
-    # Bearer or Basic credential anywhere in free text.
-    |(\b(?:bearer|basic)\s+)[\w.~+/=-]{{8,}}
-    """,
-    re.IGNORECASE | re.VERBOSE,
-)
-
 
 class _RedactingFormatter(logging.Formatter):
     """Formatter that masks tokens, auth headers and cookies in its output."""
 
     def format(self, record: logging.LogRecord) -> str:
-        return _SECRET_RE.sub(
-            lambda m: m.group(m.lastindex) + "REDACTED", super().format(record)
-        )
+        return redact_text(super().format(record))
 
 
 def setup_logging(log_to_stderr: bool):
@@ -248,7 +233,7 @@ def setup_logging(log_to_stderr: bool):
     # Its DEBUG output includes stdin replies to the kernel, such as passwords.
     logging.getLogger("jupyter_kernel_client").setLevel(logging.INFO)
 
-    log_dir = os.path.expanduser("~/.config/colab-cli-win")
+    log_dir = get_log_directory()
     os.makedirs(log_dir, exist_ok=True)
     log_path = os.path.join(log_dir, "colab.log")
     # FileHandler can't set permissions, so create the file owner-only first.

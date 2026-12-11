@@ -58,9 +58,11 @@ class ColabREPL:
         session_name: Optional[str] = None,
         history_logger: Optional[Any] = None,
         output_image: Optional[str] = None,
+        endpoint: Optional[str] = None,
     ):
         self.runtime = runtime
         self.session_name = session_name
+        self.endpoint = endpoint
         self.history_logger = history_logger
         self.output_image = output_image
         self.kb = KeyBindings()
@@ -130,13 +132,13 @@ class ColabREPL:
             from colab_cli_win.common import state
 
             s = state.store.get(self.session_name)
-            if s:
+            if s and (self.endpoint is None or self.endpoint == s.endpoint):
                 s.last_execution = (
                     "REPL",
                     None,
                     datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                 )
-                state.store.add(s)
+                state.store.update(s, "last_execution")
 
         try:
             outputs = self.runtime.execute_code(

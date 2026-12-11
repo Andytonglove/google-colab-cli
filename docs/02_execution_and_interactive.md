@@ -1,5 +1,6 @@
 ---
 log:
+2026-12-12: Credential-bearing execution events omit source and outputs from structured history. Input replies and Drive consent URLs are masked. Set COLAB_CLI_NO_HISTORY=1 to suppress new history for a job. This setting does not suppress terminal output or notebook output files. Existing JSONL files are filtered when read or exported and remain unchanged on disk.
 2026-12-12: Windows console output respects the selected code page and handles unrepresentable characters. The basic terminal fallback groups multiline Python blocks. Undecodable piped source reports an encoding error.
 2026-12-12: The Windows REPL accepts line input when the terminal has no Win32 console screen buffer.
 2026-12-12: colab-cli-win reads Python scripts with Python source encoding detection and handles UTF-8 BOM and redirected Windows input.

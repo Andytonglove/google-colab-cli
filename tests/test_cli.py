@@ -330,7 +330,7 @@ def test_cli_session_resolution(mock_store, mock_common_state):
 
     result = runner.invoke(app, ["stop"])
     assert result.exit_code == 0
-    mock_store.remove.assert_called_with("unique-session")
+    mock_store.remove.assert_called_with("unique-session", endpoint="e1")
 
 
 def test_cli_stop(mock_client, mock_store, mock_common_state):
@@ -347,7 +347,7 @@ def test_cli_stop(mock_client, mock_store, mock_common_state):
     assert result.exit_code == 0
 
     mock_client.unassign.assert_called_with("e1")
-    mock_store.remove.assert_called_with("s1")
+    mock_store.remove.assert_called_with("s1", endpoint="e1")
 
 
 def test_cli_stop_missing_session(mock_client, mock_store, mock_common_state):
@@ -449,7 +449,10 @@ def test_cli_stop_all(mock_client, mock_store, mock_common_state):
     assert result.exit_code == 0
     assert "Stopped 2 session(s)" in result.output
     assert mock_client.unassign.call_args_list == [call("e1"), call("e2")]
-    assert mock_store.remove.call_args_list == [call("s1"), call("s2")]
+    assert mock_store.remove.call_args_list == [
+        call("s1", endpoint="e1"),
+        call("s2", endpoint="e2"),
+    ]
 
 
 def test_cli_stop_all_no_sessions(mock_common_state):
@@ -990,7 +993,7 @@ def test_cli_logout_invalidates_session_tokens_and_warns(
     assert res.exit_code == 0
     assert sess.token == ""
     assert sess.token_expires_at is None
-    mock_store.add.assert_called_once_with(sess)
+    mock_store.update.assert_called_once_with(sess, "token", "token_expires_at")
     assert "Logged out." in res.stdout
     assert "1 local session(s)" in res.stderr
     assert "previous account" in res.stderr
@@ -1028,7 +1031,9 @@ def test_cli_logout_store_error_warns_without_crashing(
 
 def test_cli_logout_keyring_error_exits_nonzero(mock_common_state, mock_store, mocker):
     mock_store.list.return_value = {}
-    mocker.patch("colab_cli_win.auth.clear_oauth_token", side_effect=KeyringError("denied"))
+    mocker.patch(
+        "colab_cli_win.auth.clear_oauth_token", side_effect=KeyringError("denied")
+    )
 
     res = runner.invoke(app, ["logout"])
 

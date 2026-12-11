@@ -1,5 +1,6 @@
 ---
 log:
+2026-12-12: Snapshot updates and session removal check the endpoint under the write lock to avoid overwriting a replacement session.
 2026-12-12: Session and settings files are replaced atomically after a successful flush. Creation reserves the name across processes before requesting compute. Windows logout can clear tokens with missing parts.
 2026-12-12: Long Windows OAuth tokens use locked, double-buffered entries in Credential Manager. Logout clears both banks.
 2026-12-06: Inverted `HIGH_MEM_ONLY_ACCELERATORS` into the `HIGH_MEM_MACHINES` allowlist (`NONE`, `T4`, `A100`) so any other accelerator defaults to omitting `shape=hm`.

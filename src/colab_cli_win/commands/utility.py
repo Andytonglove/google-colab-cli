@@ -427,7 +427,7 @@ def logout():
             if s.token or s.token_expires_at is not None:
                 s.token = ""
                 s.token_expires_at = None
-                state.store.add(s)
+                state.store.update(s, "token", "token_expires_at")
     except Exception as e:
         typer.echo(
             f"[colab] Warning: Could not update local session cache ({e}).",

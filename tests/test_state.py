@@ -424,3 +424,24 @@ def test_name_reservation_across_processes(temp_config):
     assert child.exitcode == 0
     with store.reserve_name("shared") as available:
         assert available
+
+
+def test_old_endpoint_cannot_resurrect_or_replace_session(tmp_path):
+    store = StateStore(str(tmp_path / "sessions.json"))
+    old = SessionState(name="demo", endpoint="old", url="u", token="t")
+    new = old.model_copy(update={"endpoint": "new"})
+    store.add(old)
+    store.remove(old.name, endpoint=old.endpoint)
+    assert not store.update(old, "kernel_id")
+    assert store.get("demo") is None
+    store.add(new)
+    assert not store.update(old, "kernel_id")
+    store.remove(old.name, endpoint=old.endpoint)
+    assert store.get("demo") == new
+    new.kernel_id = "kernel"
+    refreshed = store.get("demo")
+    refreshed.token = "new-token"
+    assert store.update(refreshed, "token")
+    assert store.update(new, "kernel_id")
+    assert store.get("demo").kernel_id == "kernel"
+    assert store.get("demo").token == "new-token"

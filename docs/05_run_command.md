@@ -1,5 +1,6 @@
 ---
 log:
+2026-12-12: A script that succeeds but fails to release its instance exits with status 75. An unsuccessful script retains its original exit status. A cleanup_failed history event records the endpoint and script status when available.
 2026-12-12: An existing or concurrently reserved session name fails before allocation. An active run holds the name through cleanup.
 2026-12-12: An allocated endpoint is released on setup or state-write failure. A recorded session still respects the keep flag.
 2026-12-12: The Windows distribution also accepts UTF-8 BOM and standard Python source encoding declarations in local scripts.
@@ -89,7 +90,7 @@ If `--keep` is set, the session remains visible in `colab sessions` and `colab s
 7. **`test_run_missing_script_errors`** — `colab run` with no script path errors out (Typer-level).
 8. **`test_run_nonexistent_script_errors_before_assign`** — `colab run does-not-exist.py` MUST exit non-zero **without** calling `client.assign` so users don't burn a VM on a typo.
 9. **`test_run_unassign_called_on_exception_during_execute`** — If `runtime.execute_code` raises, unassign is still called (try/finally guarantee).
-10. **`test_run_teardown_keeps_local_session_when_unassign_fails`** / **`test_run_teardown_keeps_local_session_when_execute_and_unassign_fail`** — If `unassign` raises during teardown, the local session record is kept, `session_terminated` is not logged, and a warning with `colab stop -s <name>` is printed to `stderr` without masking the script's exit status.
+10. **`test_run_teardown_keeps_local_session_when_unassign_fails`** / **`test_run_teardown_keeps_local_session_when_execute_and_unassign_fail`** — If `unassign` raises during teardown, the local session record is kept, `session_terminated` is not logged, and a warning with `colab stop -s <name>` is printed to `stderr` with exit code 75 after a successful script or the original nonzero script status after a failure.
 
 ### Integration test (`integration/repro_run_command/test.sh`)
 - Write a tiny script that prints its argv and exits 0.

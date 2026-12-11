@@ -304,12 +304,17 @@ def test_run_env_flag_after_script_sets_env_and_preserves_argv(
     mock_runtime_class,
     assign_response,
     script_path,
+    tmp_path,
+    mock_common_state,
 ):
     """`--env KEY=VALUE` after the script path should configure the remote
     environment, not get forwarded into sys.argv."""
+    from colab_cli_win.history import HistoryLogger
+
+    mock_common_state.history = HistoryLogger(str(tmp_path))
     mock_client.assign.return_value = assign_response
     mock_runtime = mock_runtime_class.return_value
-    mock_runtime.execute_code.return_value = []
+    mock_runtime.execute_code.return_value = [{"text": "abc"}]
 
     persisted = {}
     mock_store.add.side_effect = lambda s: persisted.setdefault("s", s)
@@ -330,6 +335,8 @@ def test_run_env_flag_after_script_sets_env_and_preserves_argv(
     assert "'alpha'" in body
     assert "'--env'" not in body
     assert "'HF_TOKEN=abc'" not in body
+    (history_file,) = tmp_path.glob("*.jsonl")
+    assert "abc" not in history_file.read_text(encoding="utf-8")
 
 
 def test_run_env_flags_accumulate_and_split_on_first_equals(
@@ -482,7 +489,10 @@ def test_run_unassign_called_on_exception_during_execute(
     mock_client.unassign.assert_called_once_with("ep-123")
 
 
+@pytest.mark.parametrize(("script_rc", "expected_rc"), [(0, 75), (9, 9)])
 def test_run_teardown_keeps_local_session_when_unassign_fails(
+    script_rc,
+    expected_rc,
     mock_common_state,
     mock_client,
     mock_store,
@@ -491,7 +501,11 @@ def test_run_teardown_keeps_local_session_when_unassign_fails(
     script_path,
 ):
     mock_client.assign.return_value = assign_response
-    mock_runtime_class.return_value.execute_code.return_value = []
+    mock_runtime_class.return_value.execute_code.return_value = (
+        [{"output_type": "error", "ename": "SystemExit", "evalue": str(script_rc)}]
+        if script_rc
+        else []
+    )
     mock_client.unassign.side_effect = RuntimeError("network down")
 
     persisted = {}
@@ -500,7 +514,7 @@ def test_run_teardown_keeps_local_session_when_unassign_fails(
 
     result = runner.invoke(app, ["run", "-s", "demo", str(script_path)])
 
-    assert result.exit_code == 0, result.output
+    assert result.exit_code == expected_rc, result.output
     mock_client.unassign.assert_called_once_with("ep-123")
     mock_store.remove.assert_not_called()
     terminated_events = [
@@ -508,6 +522,9 @@ def test_run_teardown_keeps_local_session_when_unassign_fails(
         for c in mock_common_state.history.log_event.call_args_list
         if len(c.args) >= 2 and c.args[1] == "session_terminated"
     ]
+    mock_common_state.history.log_event.assert_any_call(
+        "demo", "cleanup_failed", {"endpoint": "ep-123", "script_exit_code": script_rc}
+    )
     assert not terminated_events
     assert "Failed to stop session 'demo'" in result.stderr
     assert "colab-cli-win stop -s demo" in result.stderr
@@ -837,7 +854,10 @@ def test_run_releases_when_state_write_fails(
 ):
     mock_client.assign.return_value = assign_response
     mock_runtime_class.return_value.execute_code.return_value = []
-    mock_store.add.side_effect = [None] * (write - 1) + [OSError("disk full")]
+    if write == 1:
+        mock_store.add.side_effect = OSError("disk full")
+    else:
+        mock_store.update.side_effect = [None, OSError("disk full")]
     result = runner.invoke(app, ["run", str(script_path)])
     assert result.exit_code != 0
     mock_client.unassign.assert_called_once_with("ep-123")

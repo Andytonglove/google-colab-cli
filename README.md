@@ -29,6 +29,11 @@ Designed to support seamless developer productivity, headless automation, and AI
 
 ---
 
+To store diagnostics and session history on another drive, set `log_dir` in
+`~/.config/colab-cli-win/settings.json` to an absolute directory path. The CLI
+writes `colab.log` and `history/*.jsonl` there. Copy existing history into the
+new `history` directory to include it in future log exports.
+
 ## Installation
 
 Install the package using `uv` (recommended) or standard `pip`:

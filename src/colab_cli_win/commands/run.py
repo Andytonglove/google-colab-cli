@@ -274,6 +274,7 @@ def _run_named(
 
     typer.echo(f"[colab] Creating session '{name}'...", err=True)
     s = allocate_session(state, name, variant, accelerator, shape)
+    exit_code = None
     cleanup_reason = "run_failed"
     runtime = None
     try:
@@ -293,11 +294,11 @@ def _run_named(
         # ----- Execute the script -------------------------------------------------
         def on_started(kid):
             s.kernel_id = kid
-            state.store.add(s)
+            state.store.update(s, "kernel_id")
 
         def on_sess_started(sid):
             s.session_id = sid
-            state.store.add(s)
+            state.store.update(s, "session_id")
 
         runtime = ColabRuntime(
             s.url,
@@ -320,7 +321,7 @@ def _run_named(
                     f"[colab] Session '{name}' appears to be lost (404/401).",
                     err=True,
                 )
-                state.prune_session(name)
+                state.prune_session(name, s.endpoint)
                 raise typer.Exit(1)
             raise
 
@@ -331,7 +332,7 @@ def _run_named(
             None,
             datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         )
-        state.store.add(s)
+        state.store.update(s, "running", "last_execution")
 
         try:
             outputs = runtime.execute_code(
@@ -343,7 +344,7 @@ def _run_named(
             )
         finally:
             s.running = None
-            state.store.add(s)
+            state.store.update(s, "running")
         if exit_code == 0:
             cleanup_reason = "run_completed"
     finally:
@@ -353,13 +354,24 @@ def _run_named(
             except Exception:
                 pass
         if not keep:
-            _teardown(name, s.endpoint, reason=cleanup_reason)
+            released = _teardown(name, s.endpoint, reason=cleanup_reason)
+            if not released:
+                try:
+                    state.history.log_event(
+                        name,
+                        "cleanup_failed",
+                        {"endpoint": s.endpoint, "script_exit_code": exit_code},
+                    )
+                except Exception:
+                    logger.warning("Could not record cleanup failure for %s", name)
+                if exit_code == 0:
+                    exit_code = 75
 
     if exit_code != 0:
         raise typer.Exit(exit_code)
 
 
-def _teardown(name: str, endpoint: str, *, reason: str) -> None:
+def _teardown(name: str, endpoint: str, *, reason: str) -> bool:
     """Best-effort full session teardown: ask the remote kernel to shut down,
     unassign the VM, and remove local state.
 
@@ -372,7 +384,9 @@ def _teardown(name: str, endpoint: str, *, reason: str) -> None:
     typer.echo(f"[colab] Stopping session '{name}'...", err=True)
     try:
         # The script may have outlived the proxy token.
-        fresh = state.get_session(name, ignore_missing_session=True)
+        fresh = state.get_session(
+            name, ignore_missing_session=True, prune_missing=False
+        )
         if fresh and fresh.endpoint == endpoint:
             rt = ColabRuntime(fresh.url, fresh.token, kernel_id=fresh.kernel_id)
             rt.stop(shutdown_kernel=True)
@@ -387,7 +401,7 @@ def _teardown(name: str, endpoint: str, *, reason: str) -> None:
             f"[colab] Failed to stop session '{name}' ({e}). Run `colab-cli-win stop -s {name}` to retry.",
             err=True,
         )
-        return
+        return False
 
     try:
         state.store.remove(name, endpoint=endpoint)
@@ -399,6 +413,7 @@ def _teardown(name: str, endpoint: str, *, reason: str) -> None:
     except Exception:
         pass
     typer.echo("[colab] Session terminated.", err=True)
+    return True
 
 
 def register(app: typer.Typer) -> None:

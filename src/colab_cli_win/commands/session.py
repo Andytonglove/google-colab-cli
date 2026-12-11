@@ -300,11 +300,11 @@ def restart_kernel(
 
     def on_started(kid):
         s.kernel_id = kid
-        state.store.add(s)
+        state.store.update(s, "kernel_id")
 
     def on_sess_started(sid):
         s.session_id = sid
-        state.store.add(s)
+        state.store.update(s, "session_id")
 
     runtime = ColabRuntime(
         s.url,
@@ -402,7 +402,7 @@ def _stopOne(name: str, s: SessionState) -> None:
     except Exception:
         pass
     state.client.unassign(s.endpoint)
-    state.store.remove(name)
+    state.store.remove(name, endpoint=s.endpoint)
     state.history.log_event(name, "session_terminated", {"reason": "user_requested"})
 
 
@@ -450,7 +450,7 @@ def stop(
     state.client.unassign(match.endpoint)
     for local_name, local_s in state.store.list().items():
         if local_s.endpoint == match.endpoint:
-            state.store.remove(local_name)
+            state.store.remove(local_name, endpoint=match.endpoint)
     state.history.log_event(name, "session_terminated", {"reason": "user_requested"})
     typer.echo("[colab] Session terminated.")
 

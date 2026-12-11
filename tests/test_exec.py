@@ -74,7 +74,7 @@ def test_cli_exec_file(mock_store, mock_runtime_class, mock_common_state, tmp_pa
     assert mock_session.last_execution[0] == str(script)
     assert mock_session.last_execution[1] is None
     assert mock_session.last_execution[2] is not None
-    mock_store.add.assert_called_with(mock_session)
+    mock_store.update.assert_called_with(mock_session, "running")
     mock_runtime.execute_code.assert_any_call(
         "import os, warnings; "
         "warnings.filterwarnings('ignore', message='To exit: use'); "
@@ -103,7 +103,7 @@ def test_cli_exec_stdin(mock_store, mock_runtime_class, mock_common_state):
     assert mock_session.last_execution[0] == "stdin"
     assert mock_session.last_execution[1] is None
     assert mock_session.last_execution[2] is not None
-    mock_store.add.assert_called_with(mock_session)
+    mock_store.update.assert_called_with(mock_session, "running")
     mock_runtime.execute_code.assert_any_call(
         "print(42)", output_hook=ANY, timeout=30.0
     )
@@ -449,7 +449,9 @@ def test_cli_exec_lost_session_prunes(
     result = runner.invoke(app, ["exec", "-s", "lost-sess"], input="print(1)")
     assert result.exit_code == 1
     assert "appears to be lost" in result.output
-    mock_common_state.prune_session.assert_called_once_with("lost-sess")
+    mock_common_state.prune_session.assert_called_once_with(
+        "lost-sess", mock_session.endpoint
+    )
 
 
 def test_cli_exec_timeout(mock_store, mock_runtime_class, mock_common_state, tmp_path):

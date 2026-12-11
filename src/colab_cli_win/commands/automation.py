@@ -23,6 +23,7 @@ from typing_extensions import Annotated
 
 from colab_cli_win.runtime import ColabRuntime
 from colab_cli_win.contents import ContentsClient
+from colab_cli_win.commands.execution import _exit_code_from_outputs
 from colab_cli_win.auth import get_credentials
 from colab_cli_win.utils import (
     get_status_code,
@@ -67,8 +68,7 @@ def drive_propagation_failure_message(status: Optional[int], data: dict) -> str:
     """Actionable text for a failed Drive credential propagation.
 
     The usual cause is a browser that approved Drive access for a different
-    Google account than the one the CLI authenticated as. The raw response
-    body (often HTML) is never echoed; it goes to the history log instead.
+    Google account than the one the CLI authenticated as. History records the failure status.
     """
     headline = "[colab] Drive credentials could not be propagated"
     if status is not None and status != 200:
@@ -88,12 +88,12 @@ def drive_propagation_failure_message(status: Optional[int], data: dict) -> str:
     return "\n".join(lines)
 
 
-def _report_propagation_failure(history, session_name, status, body, data) -> None:
+def _report_propagation_failure(history, session_name, status, data) -> None:
     typer.echo(drive_propagation_failure_message(status, data))
     history.log_event(
         session_name,
         "drive_auth_failed",
-        {"status": status, "body": (body or "")[:2000]},
+        {"status": status},
     )
 
 
@@ -181,7 +181,7 @@ def run_automation(
             token = data.get("token") if get_status_code(resp) == 200 else None
             if not token:
                 _report_propagation_failure(
-                    state.history, s.name, get_status_code(resp), resp.text, data
+                    state.history, s.name, get_status_code(resp), data
                 )
                 _send_colab_reply(wsclient, deserialize_msg, msg_id)
                 return True
@@ -205,13 +205,12 @@ def run_automation(
                         state.history,
                         s.name,
                         get_status_code(resp),
-                        resp.text,
                         data,
                     )
                     _send_colab_reply(wsclient, deserialize_msg, msg_id)
                     return True
                 show_drive_auth_url(uri)
-                state.history.log_event(s.name, "drive_auth_needed", {"uri": uri})
+                state.history.log_event(s.name, "drive_auth_needed", {})
                 sys.stdout.write("Press Enter after you have granted access... ")
                 sys.stdout.flush()
                 if not _confirm_drive_auth():
@@ -244,7 +243,6 @@ def run_automation(
                     state.history,
                     s.name,
                     status,
-                    resp.text,
                     _parse_propagation_response(resp),
                 )
             _send_colab_reply(wsclient, deserialize_msg, msg_id)
@@ -259,7 +257,7 @@ def run_automation(
             None,
             datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         )
-        state.store.add(s)
+        state.store.update(s, "running", "last_execution")
 
         if op == "drivemount":
             state.history.log_event(
@@ -288,12 +286,13 @@ def run_automation(
                     sys.stderr.write("".join(tb) + "\n")
                 else:
                     sys.stderr.write(f"{ename}: {evalue}\n")
-        if not drive_authorized:
-            raise typer.Exit(1)
+        exit_code = _exit_code_from_outputs(outputs)
+        if exit_code or not drive_authorized:
+            raise typer.Exit(exit_code or 1)
     finally:
         s.running = None
         try:
-            state.store.add(s)
+            state.store.update(s, "running")
         finally:
             runtime.stop()
 

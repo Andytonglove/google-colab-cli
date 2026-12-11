@@ -55,7 +55,7 @@ def test_resolve_session_with_local_but_none_on_server():
             "[colab] Error: No active sessions found. Create one with 'colab-cli-win new'."
         )
 
-    state._store.remove.assert_called_with("s1")
+    state._store.remove.assert_called_with("s1", endpoint="e1")
 
 
 def test_sync_sessions_avoids_client_if_no_local():

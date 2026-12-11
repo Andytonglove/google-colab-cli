@@ -253,3 +253,22 @@ def test_look_alikes_survive_redaction(read_log):
     line = ", ".join(LOOK_ALIKES)
     LOG.debug(line)
     assert line in read_log()
+
+
+def test_configured_directory_receives_diagnostics_and_history(home):
+    import uuid
+
+    destination = home / "separate-volume" / "cli-logs"
+    store = SettingsStore()
+    settings = store.load()
+    settings.log_dir = str(destination)
+    store.save(settings)
+    setup_logging(False)
+    marker = uuid.uuid4().hex
+    LOG.info(marker)
+    HistoryLogger().log_event("sample", "execution", {"code": "print(42)"})
+    assert marker in (destination / "colab.log").read_text(encoding="utf-8")
+    assert HistoryLogger().get_history("sample")[0]["code"] == "print(42)"
+    assert (destination / "history/sample.jsonl").is_file()
+    assert not (home / LOG_FILE).exists()
+    assert not (home / ".config/colab-cli-win/history").exists()

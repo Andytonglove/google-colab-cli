@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import logging
 import os
 from unittest.mock import MagicMock
 
@@ -21,12 +22,28 @@ import pytest
 import typer
 
 from colab_cli_win.auth import AuthProvider
+from colab_cli_win.common import _RedactingFormatter
 
 
 def pytest_configure():
     """Permanently disable the host OS keyring for the pytest process."""
     os.environ["PYTHON_KEYRING_BACKEND"] = "keyring.backends.null.Keyring"
     keyring.set_keyring(keyring.backends.null.Keyring())
+
+
+@pytest.fixture(autouse=True)
+def isolated_cli_profile(tmp_path, monkeypatch):
+    """Keep CLI logs in the test directory and release handlers after each test."""
+    (tmp_path / ".config" / "colab-cli-win").mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    root = logging.getLogger()
+    previous = set(root.handlers)
+    yield
+    for handler in set(root.handlers) - previous:
+        if isinstance(handler.formatter, _RedactingFormatter):
+            root.removeHandler(handler)
+            handler.close()
 
 
 @pytest.fixture(autouse=True)
@@ -52,7 +69,7 @@ def mock_common_state(mocker):
     mock_state.config_path = None
 
     # Token refresh is covered in test_common.py; elsewhere just read the store.
-    def get_session(name, ignore_missing_session=False):
+    def get_session(name, ignore_missing_session=False, *, prune_missing=True):
         s = mock_state.store.get(name)
         if not s and not ignore_missing_session:
             typer.echo(f"[colab] Session '{name}' not found.")

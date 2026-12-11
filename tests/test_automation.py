@@ -59,7 +59,7 @@ def test_cli_auth(mock_state, mock_runtime_class, mock_session):
     assert mock_session.last_execution[0] == "automation:auth"
     assert mock_session.last_execution[1] is None
     assert mock_session.last_execution[2] is not None
-    mock_state.store.add.assert_called_with(mock_session)
+    mock_state.store.update.assert_called_with(mock_session, "running")
 
     # Verify ColabRuntime was invoked with the correct code
     mock_runtime.execute_code.assert_called_once()
@@ -82,7 +82,7 @@ def test_cli_install(mock_state, mock_runtime_class, mock_session):
     assert result.exit_code == 0
     assert mock_session.last_execution[0] == "automation:install"
     assert mock_session.last_execution[2] is not None
-    mock_state.store.add.assert_called_with(mock_session)
+    mock_state.store.update.assert_called_with(mock_session, "running")
 
     mock_runtime.execute_code.assert_called_once()
     called_code = mock_runtime.execute_code.call_args[0][0]
@@ -341,3 +341,18 @@ def test_drivefs_no_confirmation_fails_command(mock_common_state, mocker, mock_s
     assert "confirmation" in result.output
     assert http.call_count == 2
     runtime.stop.assert_called_once()
+
+
+@pytest.mark.parametrize("args", [["install", "pytest"], ["auth"], ["drivemount"]])
+def test_automation_propagates_remote_failure(
+    args, mocker, mock_common_state, mock_session
+):
+    mock_common_state.store.get.return_value = mock_session
+    rt = mocker.patch("colab_cli_win.commands.automation.ColabRuntime").return_value
+    rt.execute_code.return_value = [
+        {"output_type": "error", "ename": "RuntimeError", "evalue": "remote failure"}
+    ]
+    result = runner.invoke(app, [*args, "-s", "demo"])
+    assert result.exit_code == 1
+    assert "remote failure" in result.output
+    rt.stop.assert_called_once()

@@ -50,3 +50,64 @@ class TestHistory(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_secret_history_and_legacy_exports(tmp_path):
+    import json
+
+    logger = HistoryLogger(str(tmp_path))
+    secret = "private-fixture-value"
+    events = [
+        ("input_reply", {"value": secret}),
+        (
+            "execution",
+            {"code": "report()", "outputs": [{"text": "SERVICE_API_KEY=" + secret}]},
+        ),
+        ("metadata", {"data": {"API_KEY": secret}}),
+        ("drive_auth_needed", {"uri": "https://example.org/?state=" + secret}),
+        (
+            "execution",
+            {
+                "code": "os.environ['MY_API_KEY'] = " + repr(secret),
+                "outputs": [{"output_type": "stream", "text": secret}],
+            },
+        ),
+        ("automation_result", {"op": "auth", "outputs": [{"text": secret}]}),
+        ("execution", {"code": "print(42)", "outputs": [{"text": "Bearer " + secret}]}),
+    ]
+    for kind, data in events:
+        logger.log_event("new", kind, data)
+    assert secret not in (tmp_path / "new.jsonl").read_text()
+    (tmp_path / "old.jsonl").write_text(
+        "".join(
+            json.dumps({"event_type": kind, **data}) + "\n" for kind, data in events
+        )
+    )
+    from colab_cli_win.converter import export_history
+
+    legacy_events = logger.get_history("old")
+    for ext in ("ipynb", "md", "jsonl", "txt"):
+        destination = tmp_path / f"export.{ext}"
+        export_history(legacy_events, "old", str(destination))
+        exported = destination.read_text(encoding="utf-8")
+        assert secret not in exported
+        assert "print(42)" in exported
+    assert logger.get_history("new")[-1]["code"] == "print(42)"
+
+
+def test_no_history_for_sensitive_job(tmp_path, monkeypatch):
+    monkeypatch.setenv("COLAB_CLI_NO_HISTORY", "1")
+    HistoryLogger(str(tmp_path)).log_event(
+        "private", "execution", {"code": "arbitrary sensitive data"}
+    )
+    assert not (tmp_path / "private.jsonl").exists()
+
+
+def test_python_code_variable_survives_history(tmp_path):
+    logger = HistoryLogger(str(tmp_path))
+    logger.log_event(
+        "test", "execution", {"code": "code=42", "outputs": [{"text": "42"}]}
+    )
+    (event,) = logger.get_history("test")
+    assert event["code"] == "code=42"
+    assert event["outputs"] == [{"text": "42"}]

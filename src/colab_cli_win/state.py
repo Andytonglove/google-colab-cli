@@ -47,6 +47,7 @@ class UpdateNotice(BaseModel):
 
 
 class Settings(BaseModel):
+    log_dir: Optional[str] = None
     update_url: str = "https://pypi.org/pypi/google-colab-cli/json"
     notices_url: str = (
         "https://raw.githubusercontent.com/googlecolab/google-colab-cli/"
@@ -142,6 +143,17 @@ class SettingsStore(_LockedFileStore):
             self._write_data(settings.model_dump_json(indent=2))
 
 
+def get_log_directory() -> str:
+    """Resolve diagnostic and history storage from the per-user CLI settings."""
+    default = os.path.expanduser("~/.config/colab-cli-win")
+    settings_path = os.path.join(default, "settings.json")
+    if os.path.isfile(settings_path):
+        configured = SettingsStore(settings_path).load().log_dir
+        if configured:
+            return os.path.expanduser(configured)
+    return default
+
+
 class StateStore(_LockedFileStore):
     def __init__(self, path: Optional[str] = None):
         if not path:
@@ -188,11 +200,23 @@ class StateStore(_LockedFileStore):
             sessions[state.name] = state
             self._save_raw(sessions)
 
+    def update(self, state: SessionState, field: str, *fields: str) -> bool:
+        """Merge changed fields only while the original endpoint owns the name."""
+        with self._rwlock.write_lock():
+            sessions = self._load_raw(strict=True)
+            current = sessions.get(state.name)
+            if current is None or current.endpoint != state.endpoint:
+                return False
+            for key in (field, *fields):
+                setattr(current, key, getattr(state, key))
+            self._save_raw(sessions)
+            return True
+
     def get(self, name: str) -> Optional[SessionState]:
         with self._rwlock.read_lock():
             return self._load_raw().get(name)
 
-    def remove(self, name: str, *, endpoint: Optional[str] = None):
+    def remove(self, name: str, *, endpoint: Optional[str] = None) -> bool:
         with self._rwlock.write_lock():
             sessions = self._load_raw(strict=True)
             current = sessions.get(name)
@@ -201,6 +225,8 @@ class StateStore(_LockedFileStore):
             ):
                 del sessions[name]
                 self._save_raw(sessions)
+                return True
+            return False
 
     def list(self) -> Dict[str, SessionState]:
         with self._rwlock.read_lock():

@@ -19,21 +19,28 @@ by running `uv tool install --python 3.13 <local-wheel-path>` or `pip install <l
 - Automating environment setup (packages, auth, Drive).
 - Exporting session history as a Jupyter notebook.
 
+## Research runs on Windows
+
+- Start with a CPU smoke test. Allocate a GPU only when requested. Give each experiment its own session name.
+- In PowerShell, run `colab-cli-win run -s smoke-01 --timeout 3600 .\train.py`. Check `$LASTEXITCODE` immediately. The default 30-second timeout measures inactivity. Use `--timeout 0` when the job should wait indefinitely for kernel output.
+- Save checkpoints and metrics to durable storage inside the script, or use `--keep` and download them before stopping the session. For sensitive code or output, set `$env:COLAB_CLI_NO_HISTORY = '1'` for that process.
+- If the script succeeds but automatic release fails, `run` returns 75. A failed script keeps its own exit code. After automatic or explicit release, use `colab-cli-win sessions` to verify the experiment's endpoint is gone. If it is still active, retry release only for that endpoint.
+
 ## Mental model (read this first)
 - **A session == a live Jupyter kernel on a rented VM.** `colab-cli-win new` allocates a billable VM; `colab-cli-win stop` releases it. Sessions stay alive as long as the kernel is active, with the Colab backend automatically maintaining liveness.
 - **Kernel state PERSISTS across `colab-cli-win exec` / `colab-cli-win repl` calls in the same session.** Each invocation reattaches to the *same* kernel (the kernel ID is cached in local state) and only closes the websocket on exit — it does **not** shut the kernel down. So imports, variables, and defined functions survive between separate `colab-cli-win exec` commands. Build up state incrementally; don't re-import everything each call. (`colab-cli-win stop` and `colab-cli-win restart-kernel` are what actually reset it.)
 - **Default working directory is `/content`.** Every `exec`/`repl`/`run` `cd`s there first; prefer absolute paths (`/content/...`) for file work. For `colab-cli-win ls/rm/upload/download`, absolute `/content/...` paths work and the default `ls` path is `content` (VM root).
-- **`colab` is fire-and-forget.** Each command authenticates, does one thing, and exits.
+- Each `colab-cli-win` invocation authenticates, performs the requested operation, and exits.
 
 ## Authentication (the #1 thing that blocks agents)
 - The global flag is `--auth={oauth2,adc}` and the **default is `oauth2`**. Pass `--auth=adc` *before* the subcommand to use Application Default Credentials: `colab-cli-win --auth=adc new -s x`.
-- **ADC setup** (`--auth=adc`, most reliable for headless/agent use). The Colab backends need a specific scope set, so re-mint ADC with all four scopes:
+- **ADC setup** (for environments explicitly configured with `--auth=adc`). The Colab backends need a specific scope set, so re-mint ADC with all four scopes:
   ```bash
   gcloud auth application-default login \
       --scopes=openid,https://www.googleapis.com/auth/cloud-platform,https://www.googleapis.com/auth/userinfo.email,https://www.googleapis.com/auth/colaboratory
   ```
   Why all four: `colaboratory` and `userinfo.email` (required by the session backend `colab.research.google.com`, else 401), `openid`+`cloud-platform` (mandated by gcloud itself; it rejects scope lists missing `cloud-platform`).
-- **oauth2 setup** (default): `colab <anything>` (or `colab-cli-win --auth=oauth2 <anything>`) triggers a browser consent flow on first use (token cached in the OS keyring via `keyring`). Requires a client config at `~/.colab-cli-oauth-config.json` (or `-c PATH`), falling back to the bundled config. The browser step means it usually needs a human; prefer `--auth=adc` for agents.
+- **oauth2 setup** (default): `colab-cli-win whoami` (or `colab-cli-win --auth=oauth2 <anything>`) triggers a browser consent flow on first use (token cached in the OS keyring via `keyring`). Requires a client config at `~/.colab-cli-oauth-config.json` (or `-c PATH`), falling back to the bundled config. Reuse the existing OAuth sign-in on Windows. Ask the operator to authorize locally only if credentials are missing or expired and cannot be refreshed.
 - **Verify auth in one shot**: `colab-cli-win sessions` (read-only, lists server assignments) or `colab-cli-win whoami` (hidden debug command: prints the active email, scopes, audience, and expiry). When any call 401s or 403s, the cause is almost always missing credentials or scopes — `colab-cli-win whoami` shows it instantly.
 - **Do NOT confuse `colab-cli-win auth` with CLI authentication.** `colab-cli-win auth` injects *VM-side* GCP credentials into the running kernel (so notebook code can call BigQuery/GCS); it is orthogonal to how the CLI itself authenticates. Never suggest "run `colab-cli-win auth`" to fix a CLI 401/403 — that's a scope/identity problem fixed via the `gcloud` command above.
 
@@ -42,7 +49,7 @@ by running `uv tool install --python 3.13 <local-wheel-path>` or `pip install <l
 ### Provision
 - `colab-cli-win new -s <name>` (CPU). Add `--gpu A100` or `--tpu v6e1` for accelerators. **Always pass `-s <name>`** — an omitted name is auto-generated as a random 6-hex string, which makes later commands ambiguous.
 - Supported `--gpu`: `T4`, `L4`, `G4`, `H100`, `A100`. Supported `--tpu`: `v5e1`, `v6e1`.
-- **Gotcha**: an unrecognized `--gpu` value silently falls back to **A100** (which then usually fails the next step). A `400` on `colab-cli-win new` with an accelerator means no quota/entitlement for it on this account — fall back to `--gpu T4` or omit the flag for CPU.
+- **Gotcha**: the CLI rejects an unrecognized `--gpu` value before allocating compute. A `400` on `colab-cli-win new` with an accelerator means no quota/entitlement for it on this account — fall back to `--gpu T4` or omit the flag for CPU.
 - Accelerator availability is tier-gated; most accounts can only get CPU. Don't assume a GPU/TPU will allocate.
 
 ### Execute
@@ -58,7 +65,7 @@ by running `uv tool install --python 3.13 <local-wheel-path>` or `pip install <l
 - `colab-cli-win run [--gpu T4] [--tpu v6e1] [--keep] [-s NAME] script.py [args...]` = `new` + `exec` + `stop` in one command. It provisions a fresh VM, runs the script with `sys.argv` and `__name__ == "__main__"` set like native `python script.py args`, then tears the VM down (unless `--keep`).
 - **Exit codes propagate**: an uncaught exception or `sys.exit(N)` in the script makes `colab-cli-win run` exit non-zero (CPython semantics: `sys.exit()`/`sys.exit(0)` → 0, `sys.exit(N)` → N, `sys.exit("msg")` → 1).
 - **Stream separation**: `colab-cli-win run` writes its own `[colab] ...` chatter to **stderr** and the script's output to **stdout** — so `colab-cli-win run job.py > out.txt` captures only the script's stdout. (`colab-cli-win exec` streams the script's stdout/stderr live to your stdout/stderr.)
-- Works as a shebang: `#!/usr/bin/env -S colab-cli-win run --gpu T4` makes a `chmod +x`'d `.py` a self-contained "rent a GPU, run, clean up" script. After editing CLI behavior, reinstall before testing shebangs — they resolve `colab` via `$PATH`, not the editable install.
+- Works as a shebang: `#!/usr/bin/env -S colab-cli-win run --gpu T4` makes a `chmod +x`'d `.py` a self-contained "rent a GPU, run, clean up" script. After editing CLI behavior, reinstall before testing shebangs — they resolve `colab-cli-win` via `$PATH`.
 - A nonexistent script path exits non-zero **before** allocating a VM (no wasted compute).
 
 ### Automate
@@ -76,7 +83,7 @@ by running `uv tool install --python 3.13 <local-wheel-path>` or `pip install <l
 - `colab-cli-win skill` / `colab-cli-win readme` print this skill and the README (handy for self-discovery).
 
 ## Safety
-- **Always `colab-cli-win stop -s <name>` when done** — idle VMs burn compute units. `colab-cli-win run` (without `--keep`) self-cleans even if the script errors.
+- **Always `colab-cli-win stop -s <name>` when done** — idle VMs burn compute units. `colab-cli-win run` (without `--keep`) attempts cleanup even if the script errors. If release fails, use the session name in the warning to retry.
 - Local state lives in `~/.config/colab-cli-win/sessions.json` (settings in `settings.json`, history in `history/*.jsonl`). Don't edit by hand.
 - **Isolate parallel/agent runs** with the global `--config <path>` flag to point session state at a scratch file (e.g. `colab-cli-win --config /tmp/agent.json new -s job`).
 

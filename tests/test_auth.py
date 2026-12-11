@@ -989,7 +989,8 @@ def test_clear_oauth_token_timeout_does_not_delete_after_timeout(
     mocker.patch("colab_cli_win.auth.sys.platform", "linux")
     mocker.patch("colab_cli_win.auth.KEYRING_TIMEOUT_SECONDS", 0.05)
 
-    backend = MagicMock(spec=SecretService.Keyring)
+    backend = SecretService.Keyring()
+    delete_password = mocker.patch.object(backend, "delete_password")
     m_keyring = mocker.patch("colab_cli_win.auth.keyring")
     m_keyring.get_keyring.return_value = backend
 
@@ -1007,7 +1008,7 @@ def test_clear_oauth_token_timeout_does_not_delete_after_timeout(
         finally:
             hang_event.set()
 
-    backend.delete_password.assert_not_called()
+    delete_password.assert_not_called()
     assert "is locked; waiting on unlock prompt" not in capsys.readouterr().err
 
 

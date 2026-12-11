@@ -24,7 +24,11 @@ from typing_extensions import Annotated
 from colab_cli_win.runtime import ColabRuntime
 from colab_cli_win.contents import ContentsClient
 from colab_cli_win.auth import get_credentials
-from colab_cli_win.utils import get_status_code, open_url_in_browser, render_display_data
+from colab_cli_win.utils import (
+    get_status_code,
+    open_url_in_browser,
+    render_display_data,
+)
 
 _console = Console()
 
@@ -74,7 +78,9 @@ def drive_propagation_failure_message(status: Optional[int], data: dict) -> str:
     if isinstance(detail, str) and detail.strip():
         lines.append(f"[colab] Server said: {detail.strip()[:300]}")
     lines.append("[colab] If the browser showed an account chooser, re-run the command")
-    lines.append("[colab] and select the account reported by `colab-cli-win whoami`. Approving")
+    lines.append(
+        "[colab] and select the account reported by `colab-cli-win whoami`. Approving"
+    )
     lines.append(
         "[colab] Drive access as a different Google account makes propagation fail"
     )
@@ -117,6 +123,17 @@ def show_drive_auth_url(uri: str) -> bool:
     return True
 
 
+def _confirm_drive_auth() -> bool:
+    try:
+        with open("CONIN$" if sys.platform == "win32" else "/dev/tty") as tty:
+            return bool(tty.readline())
+    except OSError:
+        try:
+            return sys.stdin is not None and bool(sys.stdin.readline())
+        except (OSError, ValueError):
+            return False
+
+
 def run_automation(
     name: str,
     op: str,
@@ -130,9 +147,13 @@ def run_automation(
     s = state.get_session(name)
     runtime = ColabRuntime(s.url, s.token, session_name=s.name, history=state.history)
 
+    drive_authorized = True
+
     def drivefs_hook(deserialize_msg, wsclient):
+        nonlocal drive_authorized
         content = deserialize_msg.get("content", {})
         if content.get("request", {}).get("authType") == "dfs_ephemeral":
+            drive_authorized = False
             msg_id = deserialize_msg.get("metadata", {}).get("colab_msg_id")
             state.history.log_event(
                 s.name,
@@ -193,18 +214,16 @@ def run_automation(
                 state.history.log_event(s.name, "drive_auth_needed", {"uri": uri})
                 sys.stdout.write("Press Enter after you have granted access... ")
                 sys.stdout.flush()
-                try:
-                    with open("/dev/tty") as tty:
-                        tty.readline()
-                except (FileNotFoundError, OSError, IOError):
-                    # Windows has no /dev/tty; fall back to stdin.
-                    try:
-                        sys.stdin.readline()
-                    except Exception:
-                        try:
-                            input()
-                        except Exception:
-                            pass
+                if not _confirm_drive_auth():
+                    typer.echo(
+                        "[colab] Drive authorization needs confirmation from a terminal.",
+                        err=True,
+                    )
+                    state.history.log_event(
+                        s.name, "drive_auth_failed", {"reason": "no confirmation"}
+                    )
+                    _send_colab_reply(wsclient, deserialize_msg, msg_id)
+                    return True
 
             typer.echo("[colab] Authorizing VM...")
             params["dryrun"] = "false"
@@ -217,6 +236,7 @@ def run_automation(
             )
             status = get_status_code(resp)
             if status == 200:
+                drive_authorized = True
                 typer.echo("[colab] Credentials propagated. Resuming mount...")
                 state.history.log_event(s.name, "drive_auth_success", {})
             else:
@@ -268,10 +288,14 @@ def run_automation(
                     sys.stderr.write("".join(tb) + "\n")
                 else:
                     sys.stderr.write(f"{ename}: {evalue}\n")
+        if not drive_authorized:
+            raise typer.Exit(1)
     finally:
         s.running = None
-        state.store.add(s)
-        runtime.stop()
+        try:
+            state.store.add(s)
+        finally:
+            runtime.stop()
 
 
 def auth(

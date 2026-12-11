@@ -30,6 +30,14 @@ from colab_cli_win.runtime import ColabRuntime
 from colab_cli_win.utils import handle_image, render_display_data
 
 
+if sys.platform == "win32":
+    from prompt_toolkit.output.win32 import NoConsoleScreenBufferError
+else:
+
+    class NoConsoleScreenBufferError(Exception):
+        """Only raised by the Windows console backend."""
+
+
 class ColabREPL:
     def __init__(
         self,
@@ -139,22 +147,29 @@ class ColabREPL:
             output = None
             if sys.platform == "win32" and not sys.stdout.isatty():
                 output = PlainTextOutput(sys.stdout)
-            self.session = PromptSession(
-                history=InMemoryHistory(),
-                lexer=PygmentsLexer(PythonLexer),
-                include_default_pygments_style=False,
-                key_bindings=self.kb,
-                multiline=True,
-                output=output,
-            )
+            try:
+                self.session = PromptSession(
+                    history=InMemoryHistory(),
+                    lexer=PygmentsLexer(PythonLexer),
+                    include_default_pygments_style=False,
+                    key_bindings=self.kb,
+                    multiline=True,
+                    output=output,
+                )
+            except NoConsoleScreenBufferError:
+                # Mintty can report a TTY without a Win32 console buffer.
+                pass
         self.console.print("Python 3 (Google Colab Runtime)\nType /quit to exit.")
 
         while True:
             try:
-                result = self.session.prompt(
-                    ">>> ",
-                    style=self.style,
-                )
+                if self.session is None:
+                    result = input(">>> ")
+                else:
+                    result = self.session.prompt(
+                        ">>> ",
+                        style=self.style,
+                    )
 
                 if result is None:
                     continue

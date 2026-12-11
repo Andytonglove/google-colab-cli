@@ -141,12 +141,52 @@ def _check_linux_keyring_locked(
         logger.debug(f"Could not check Linux keyring lock status: {e}")
 
 
+def _windows_token_store(backend):
+    if sys.platform != "win32":
+        return None
+    from keyring.backends.Windows import WinVaultKeyring
+    from pathlib import Path
+    from colab_cli_win.windows_keyring import WindowsTokenStore
+
+    if isinstance(backend, WinVaultKeyring):
+        directory = Path(LEGACY_TOKEN_PATH).parent
+        directory.mkdir(parents=True, exist_ok=True)
+        return WindowsTokenStore(
+            backend, KEYRING_SERVICE_NAME, KEYRING_USERNAME, directory / "oauth.lock"
+        )
+    return None
+
+
+def _primary_token_store():
+    if sys.platform != "win32":
+        return None
+    backend = keyring.get_keyring()
+    if isinstance(backend, chainer.ChainerBackend) and backend.backends:
+        backend = backend.backends[0]
+    return _windows_token_store(backend)
+
+
 def _get_token_from_keyring() -> Optional[str]:
     cancelled = threading.Event()
 
     def get_password() -> Optional[str]:
         _check_linux_keyring_locked(cancelled)
         if cancelled.is_set():
+            return None
+        store = _primary_token_store()
+        if store:
+            value = store.get()
+            if value is not None:
+                return value
+            # A chained secondary backend may hold credentials from an older setup.
+            backend = keyring.get_keyring()
+            if isinstance(backend, chainer.ChainerBackend):
+                for secondary in backend.backends[1:]:
+                    value = secondary.get_password(
+                        KEYRING_SERVICE_NAME, KEYRING_USERNAME
+                    )
+                    if value is not None:
+                        return value
             return None
         return keyring.get_password(KEYRING_SERVICE_NAME, KEYRING_USERNAME)
 
@@ -162,7 +202,11 @@ def _save_token_to_keyring(token_json: str) -> None:
         _check_linux_keyring_locked(cancelled)
         if cancelled.is_set():
             return
-        keyring.set_password(KEYRING_SERVICE_NAME, KEYRING_USERNAME, token_json)
+        store = _primary_token_store()
+        if store:
+            store.set(token_json)
+        else:
+            keyring.set_password(KEYRING_SERVICE_NAME, KEYRING_USERNAME, token_json)
 
     _run_with_timeout(
         set_password, timeout=KEYRING_TIMEOUT_SECONDS, cancel_event=cancelled
@@ -197,7 +241,11 @@ def _delete_token_from_keyring() -> bool:
             if isinstance(backend, _NullKeyring):
                 continue
             try:
-                backend.delete_password(KEYRING_SERVICE_NAME, KEYRING_USERNAME)
+                store = _windows_token_store(backend)
+                if store:
+                    store.delete()
+                else:
+                    backend.delete_password(KEYRING_SERVICE_NAME, KEYRING_USERNAME)
                 removed = True
             except NotImplementedError:
                 continue
@@ -301,7 +349,9 @@ def _get_google_auth_credentials(config_path: str) -> Credentials:
     else:
         # Last resort: try inlined config
         try:
-            config_resource = resources.files("colab_cli_win").joinpath("oauth_config.json")
+            config_resource = resources.files("colab_cli_win").joinpath(
+                "oauth_config.json"
+            )
             if config_resource.is_file():
                 client_config = json.loads(config_resource.read_text(encoding="utf-8"))
         except Exception as e:

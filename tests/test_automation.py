@@ -315,3 +315,29 @@ def test_show_drive_auth_url_headless_still_prints(mock_open, capsys):
     out = capsys.readouterr().out
     assert url in out
     assert "Opened the authorization page" not in out
+
+
+def test_drivefs_no_confirmation_fails_command(mock_common_state, mocker, mock_session):
+    from colab_cli_win.commands import automation
+
+    mock_common_state.store.get.return_value = mock_session
+    runtime = mocker.patch.object(automation, "ColabRuntime").return_value
+    http = mocker.patch.object(automation, "get_credentials").return_value.request
+    http.side_effect = [
+        _FakeResponse('{"token":"fixture"}'),
+        _FakeResponse(
+            '{"success":false,"unauthorized_redirect_uri":"https://example.org"}'
+        ),
+    ]
+    mocker.patch.object(automation, "_confirm_drive_auth", return_value=False)
+
+    def execute(*args, **kwargs):
+        assert runtime.colab_request_hook(_drive_request(), MagicMock())
+        return []
+
+    runtime.execute_code.side_effect = execute
+    result = runner.invoke(app, ["drivemount", "-s", "test-session"])
+    assert result.exit_code == 1
+    assert "confirmation" in result.output
+    assert http.call_count == 2
+    runtime.stop.assert_called_once()

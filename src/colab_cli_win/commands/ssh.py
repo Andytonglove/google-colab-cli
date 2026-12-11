@@ -48,7 +48,11 @@ import subprocess
 import sys
 import threading
 from typing import Callable, Optional
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
+from urllib.request import getproxies
+
+from python_socks import ProxyError
+from requests.utils import should_bypass_proxies
 import uuid
 
 from colab_cli_win.auth import AuthProvider
@@ -136,7 +140,7 @@ def _resolve_pubkey(identity: Optional[str]) -> str:
             priv_path = expanded
             pub_path = expanded.with_suffix(".pub")
         if pub_path.exists():
-            if pubkey := pub_path.read_text().strip():
+            if pubkey := pub_path.read_text(encoding="utf-8-sig").strip():
                 return pubkey
         target = str(priv_path) if priv_path.exists() else identity
         return _pubkey_from_identity(target)
@@ -145,7 +149,7 @@ def _resolve_pubkey(identity: Optional[str]) -> str:
     for name in _KEY_TYPES:
         candidate = ssh_dir / name
         if candidate.exists():
-            return candidate.read_text().strip()
+            return candidate.read_text(encoding="utf-8-sig").strip()
     typer.echo(
         "[colab] no SSH public key found in ~/.ssh/. Run "
         "`ssh-keygen -t ed25519` to generate one, or pass --identity.",
@@ -358,6 +362,36 @@ def _explain_handshake_failure(status: Optional[int], body: bytes) -> str:
     return message
 
 
+def _proxy_options(url: str) -> dict:
+    target = urlparse(url)
+    proxies = getproxies()
+    proxy_url = proxies.get(
+        "https" if target.scheme == "wss" else "http"
+    ) or proxies.get("all")
+    if not proxy_url:
+        return {}
+    if should_bypass_proxies(url, no_proxy=None):
+        # websocket-client consults the environment again with an empty options
+        # dict. Its explicit bypass list is honored only with a proxy host.
+        return {"http_proxy_host": target.hostname, "http_no_proxy": ["*"]}
+    proxy = urlparse(proxy_url)
+    if (
+        proxy.scheme not in {"http", "socks4", "socks4a", "socks5", "socks5h"}
+        or not proxy.hostname
+    ):
+        raise ValueError(
+            "Unsupported proxy URL (use http, socks4, socks4a, socks5 or socks5h)"
+        )
+    return dict(
+        proxy_type=proxy.scheme,
+        http_proxy_host=proxy.hostname,
+        http_proxy_port=proxy.port or (80 if proxy.scheme == "http" else 1080),
+        http_proxy_auth=(unquote(proxy.username), unquote(proxy.password or ""))
+        if proxy.username
+        else None,
+    )
+
+
 def _connect_websocket(url: str, pubkey: str) -> websocket.WebSocket:
     """Opens the WebSocket, mapping handshake failures to messages.
 
@@ -379,7 +413,7 @@ def _connect_websocket(url: str, pubkey: str) -> websocket.WebSocket:
         # The runtime rejects an upgrade that carries an Origin header with 403,
         # treating it as a cross-origin browser request. A CLI is not a browser,
         # so the header must not be sent at all.
-        ws.connect(url, header=header, suppress_origin=True)
+        ws.connect(url, header=header, suppress_origin=True, **_proxy_options(url))
         return ws
     except websocket.WebSocketBadStatusException as e:
         status = getattr(e, "status_code", None)
@@ -390,6 +424,9 @@ def _connect_websocket(url: str, pubkey: str) -> websocket.WebSocket:
         typer.echo(f"[colab] {msg}", err=True)
         raise typer.Exit(code=1)
     except (
+        ValueError,
+        ProxyError,
+        websocket.WebSocketProxyException,
         websocket.WebSocketAddressException,
         websocket.WebSocketTimeoutException,
         ConnectionRefusedError,
@@ -554,6 +591,19 @@ def _ssh_base_args(proxy_command: str, identity: Optional[str]) -> list[str]:
     return args
 
 
+def _call_ssh(args: list[str]) -> int:
+    try:
+        return subprocess.call(args)
+    except FileNotFoundError as exc:
+        typer.echo(
+            "[colab] Install the OpenSSH client and make ssh available on PATH.",
+            err=True,
+        )
+        raise typer.Exit(2) from exc
+    except KeyboardInterrupt:
+        return 130
+
+
 def _run_interactive_ssh(session: SessionState, identity: Optional[str]) -> int:
     """Spawns an interactive ``ssh`` that uses this CLI as its ProxyCommand.
 
@@ -581,7 +631,7 @@ def _run_interactive_ssh(session: SessionState, identity: Optional[str]) -> int:
     ssh_args.append(
         f"cd {_DEFAULT_REMOTE_DIR} 2>/dev/null; exec ${{SHELL:-/bin/bash}} -l"
     )
-    return subprocess.call(ssh_args)
+    return _call_ssh(ssh_args)
 
 
 def _run_remote_command(
@@ -607,7 +657,7 @@ def _run_remote_command(
     ssh_args.append(_SSH_HOST)
     line = cmd[0] if len(cmd) == 1 else shlex.join(cmd)
     ssh_args.append(f"cd {_DEFAULT_REMOTE_DIR} 2>/dev/null; {line}")
-    return subprocess.call(ssh_args)
+    return _call_ssh(ssh_args)
 
 
 def _select_proxy_session(
@@ -696,7 +746,7 @@ def _install_rm_signal_handlers(do_rm: Callable[[], None]) -> None:
         do_rm()
         os._exit(0)
 
-    for name in ("SIGHUP", "SIGTERM", "SIGINT"):
+    for name in ("SIGHUP", "SIGTERM", "SIGINT", "SIGBREAK"):
         sig = getattr(signal, name, None)
         if sig is None:
             continue
@@ -735,9 +785,9 @@ def _run_proxy_bridge(
     if rm:
         _install_rm_signal_handlers(_do_rm)
 
-    pubkey = _resolve_pubkey(identity)
-    ws = _connect_websocket(_build_ws_url(s, mode), pubkey)
     try:
+        pubkey = _resolve_pubkey(identity)
+        ws = _connect_websocket(_build_ws_url(s, mode), pubkey)
         return _bridge_proxy_mode(ws)
     finally:
         _do_rm()

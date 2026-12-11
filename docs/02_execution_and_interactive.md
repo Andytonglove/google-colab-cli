@@ -1,5 +1,6 @@
 ---
 log:
+2026-12-12: The Windows REPL accepts line input when the terminal has no Win32 console screen buffer.
 2026-12-12: colab-cli-win reads Python scripts with Python source encoding detection and handles UTF-8 BOM and redirected Windows input.
 
 2026-11-27: Fixed `colab exec` exiting 1 after `sys.exit()` / `sys.exit(None)` / `sys.exit(0)`. A leftover `any(output_type == "error")` check after `_exit_code_from_outputs` re-flagged the `SystemExit` error output as a failure, overriding the CPython mapping; `_exit_code_from_outputs` already returns 1 for every non-`SystemExit` error, so the check was removed. `test_cli_exec_systemexit_zero_exits_zero_silently` now passes.

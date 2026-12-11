@@ -40,10 +40,7 @@ from typing import List, Optional
 import typer
 from typing_extensions import Annotated
 
-from colab_cli_win.client import (
-    HIGH_MEM_MACHINES,
-    PostAssignmentResponse,
-)
+from colab_cli_win.client import HIGH_MEM_MACHINES
 from colab_cli_win.commands.execution import (
     _build_env_prelude,
     _exit_code_from_outputs,
@@ -262,70 +259,58 @@ def run_command(
         state.client, variant=variant, accelerator=accelerator, shape=shape
     )
 
-    if isinstance(res, PostAssignmentResponse):
-        token = res.runtime_proxy_info.token
-        url = res.runtime_proxy_info.url
-        endpoint = res.endpoint
-    else:
-        token = (
-            res.runtime_proxy_info.token
-            if hasattr(res, "runtime_proxy_info")
-            else getattr(res, "runtime_proxy_token", "")
-        )
-        url = res.runtime_proxy_info.url if hasattr(res, "runtime_proxy_info") else ""
-        endpoint = res.endpoint
-
-    s = SessionState(
-        name=name,
-        token=token,
-        url=url,
-        endpoint=endpoint,
-        token_expires_at=(
-            res.runtime_proxy_info.expires_at()
-            if hasattr(res, "runtime_proxy_info")
-            else None
-        ),
-        variant=variant.value,
-        accelerator=accelerator.value,
-        machine_shape=shape.name,
-    )
-
-    state.store.add(s)
-    state.history.log_event(
-        name,
-        "session_created",
-        {
-            "endpoint": endpoint,
-            "variant": variant.value,
-            "accelerator": accelerator.value,
-            "machine_shape": s.machine_shape,
-            "via": "run",
-        },
-    )
-    typer.echo(f"[colab] Session READY ({name}). Executing {script}...", err=True)
-
-    # ----- Execute the script -------------------------------------------------
-    exit_code = 0
-    cleanup_reason = "run_completed"
-
-    def on_started(kid):
-        s.kernel_id = kid
-        state.store.add(s)
-
-    def on_sess_started(sid):
-        s.session_id = sid
-        state.store.add(s)
-
-    runtime = ColabRuntime(
-        s.url,
-        s.token,
-        kernel_id=s.kernel_id,
-        session_id=s.session_id,
-        on_kernel_started=on_started,
-        on_session_started=on_sess_started,
-    )
-
+    recorded = False
+    cleanup_reason = "run_failed"
+    runtime = None
     try:
+        proxy = getattr(res, "runtime_proxy_info", None)
+        endpoint = res.endpoint
+        s = SessionState(
+            name=name,
+            token=proxy.token
+            if proxy is not None
+            else getattr(res, "runtime_proxy_token", ""),
+            url=proxy.url if proxy is not None else "",
+            endpoint=endpoint,
+            token_expires_at=proxy.expires_at() if proxy is not None else None,
+            variant=variant.value,
+            accelerator=accelerator.value,
+            machine_shape=shape.name,
+        )
+
+        state.store.add(s)
+        recorded = True
+        state.history.log_event(
+            name,
+            "session_created",
+            {
+                "endpoint": endpoint,
+                "variant": variant.value,
+                "accelerator": accelerator.value,
+                "machine_shape": s.machine_shape,
+                "via": "run",
+            },
+        )
+        typer.echo(f"[colab] Session READY ({name}). Executing {script}...", err=True)
+
+        # ----- Execute the script -------------------------------------------------
+        def on_started(kid):
+            s.kernel_id = kid
+            state.store.add(s)
+
+        def on_sess_started(sid):
+            s.session_id = sid
+            state.store.add(s)
+
+        runtime = ColabRuntime(
+            s.url,
+            s.token,
+            kernel_id=s.kernel_id,
+            session_id=s.session_id,
+            on_kernel_started=on_started,
+            on_session_started=on_sess_started,
+        )
+
         # Same /content prelude as `colab-cli-win exec` for consistency.
         try:
             runtime.execute_code(
@@ -355,38 +340,29 @@ def run_command(
             outputs = runtime.execute_code(
                 payload, output_hook=_make_script_output_hook(), timeout=timeout
             )
-        except Exception:
-            # Genuine transport-level failure. Cleanup still happens via the
-            # outer finally; surface non-zero exit so callers/CI notice.
-            exit_code = 1
-            cleanup_reason = "run_failed"
-            raise
-        else:
             exit_code = _exit_code_from_outputs(outputs)
-            if exit_code != 0:
-                cleanup_reason = "run_failed"
             state.history.log_event(
-                name,
-                "execution",
-                {"code": payload, "outputs": outputs, "via": "run"},
+                name, "execution", {"code": payload, "outputs": outputs, "via": "run"}
             )
+        finally:
+            s.running = None
+            state.store.add(s)
+        if exit_code == 0:
+            cleanup_reason = "run_completed"
     finally:
-        s.running = None
-        state.store.add(s)
-        # Best-effort runtime close (keeps remote kernel alive for --keep).
-        try:
-            runtime.stop()
-        except Exception:
-            pass
-
-        if not keep:
-            _teardown(name, s, reason=cleanup_reason)
+        if runtime is not None:
+            try:
+                runtime.stop()
+            except Exception:
+                pass
+        if not keep or not recorded:
+            _teardown(name, res.endpoint, reason=cleanup_reason, recorded=recorded)
 
     if exit_code != 0:
         raise typer.Exit(exit_code)
 
 
-def _teardown(name: str, s: SessionState, *, reason: str) -> None:
+def _teardown(name: str, endpoint: str, *, reason: str, recorded: bool) -> None:
     """Best-effort full session teardown: ask the remote kernel to shut down,
     unassign the VM, and remove local state.
 
@@ -397,28 +373,31 @@ def _teardown(name: str, s: SessionState, *, reason: str) -> None:
     from colab_cli_win.common import state
 
     typer.echo(f"[colab] Stopping session '{name}'...", err=True)
-    try:
-        # The script may have outlived the proxy token.
-        fresh = state.get_session(name, ignore_missing_session=True)
-        if fresh:
-            rt = ColabRuntime(fresh.url, fresh.token, kernel_id=fresh.kernel_id)
-            rt.stop(shutdown_kernel=True)
-    except Exception:
-        pass
+    if recorded:
+        try:
+            # The script may have outlived the proxy token.
+            fresh = state.get_session(name, ignore_missing_session=True)
+            if fresh and fresh.endpoint == endpoint:
+                rt = ColabRuntime(fresh.url, fresh.token, kernel_id=fresh.kernel_id)
+                rt.stop(shutdown_kernel=True)
+        except Exception:
+            pass
 
     try:
-        state.client.unassign(s.endpoint)
+        state.client.unassign(endpoint)
     except Exception as e:
-        logger.warning("Failed to unassign session '%s' (%s): %s", name, s.endpoint, e)
-        typer.echo(
-            f"[colab] Failed to stop session '{name}' ({e}). "
-            f"Run `colab-cli-win stop -s {name}` to retry.",
-            err=True,
+        logger.warning("Failed to unassign session '%s' (%s): %s", name, endpoint, e)
+        retry = (
+            f"Run `colab-cli-win stop -s {name}` to retry."
+            if recorded
+            else f"Release endpoint {endpoint} from Colab's session manager."
         )
+        typer.echo(f"[colab] Failed to stop session '{name}' ({e}). {retry}", err=True)
         return
 
     try:
-        state.store.remove(name)
+        if recorded:
+            state.store.remove(name)
     except Exception:
         pass
 

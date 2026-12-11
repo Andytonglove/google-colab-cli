@@ -27,6 +27,10 @@ from colab_cli_win.utils import get_status_code
 REQUEST_TIMEOUT = (30, 300)
 
 
+class RemoteFileNotFoundError(FileNotFoundError):
+    """The Colab Contents API returned HTTP 404."""
+
+
 class ContentsClient:
     def __init__(self, session_state: SessionState):
         self.base_url = session_state.url.rstrip("/")
@@ -57,7 +61,7 @@ class ContentsClient:
                 ) from None
 
         if get_status_code(response) == 404:
-            raise FileNotFoundError(f"File or directory not found: {path}")
+            raise RemoteFileNotFoundError(f"File or directory not found: {path}")
 
         try:
             response.raise_for_status()

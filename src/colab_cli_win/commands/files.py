@@ -20,7 +20,7 @@ import typer
 from typing import Optional
 from typing_extensions import Annotated
 
-from colab_cli_win.contents import ContentsClient
+from colab_cli_win.contents import ContentsClient, RemoteFileNotFoundError
 
 
 def ls(
@@ -153,6 +153,12 @@ def edit(
             return hashlib.file_digest(f, "sha256").hexdigest()
 
     _, ext = os.path.splitext(remote_path)
+    if os.name == "nt" and (
+        len(ext) > 32
+        or ext.endswith((" ", "."))
+        or any(ord(c) < 32 or c in '<>:"/\\\\|?*' for c in ext)
+    ):
+        ext = ""
 
     with tempfile.NamedTemporaryFile(suffix=ext, delete_on_close=False) as tf:
         local_path = tf.name
@@ -161,9 +167,11 @@ def edit(
 
         try:
             contents.download(remote_path, local_path)
-        except Exception:
-            # If download fails, assume file doesn't exist and start empty
+        except RemoteFileNotFoundError:
             pass
+        except Exception as exc:
+            typer.echo(f"[colab] Cannot edit {remote_path}: {exc}", err=True)
+            raise typer.Exit(1) from exc
 
         hash_before = get_file_hash(local_path)
 

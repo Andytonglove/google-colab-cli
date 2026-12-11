@@ -1,6 +1,6 @@
 [project]
 name = "colab-cli-win"
-version = "0.8.1+win.1"
+version = "0.8.1+win.2"
 description = "Local Windows build of the Google Colab CLI."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -40,6 +40,7 @@ dependencies = [
     "typer>=0.24.1",
     "typing-extensions>=4.0",
     "websocket-client>=1.6",
+    "python-socks>=2.4",
 ]
 
 [project.scripts]

@@ -829,3 +829,15 @@ def test_script_payload_accepts_utf8_bom(tmp_path):
     payload = _build_script_payload(str(script), [])
     compile(payload, str(script), "exec")
     assert "print('训练')" in payload
+
+
+@pytest.mark.parametrize("write", [1, 3])
+def test_run_releases_when_state_write_fails(
+    mock_client, mock_store, mock_runtime_class, assign_response, script_path, write
+):
+    mock_client.assign.return_value = assign_response
+    mock_runtime_class.return_value.execute_code.return_value = []
+    mock_store.add.side_effect = [None] * (write - 1) + [OSError("disk full")]
+    result = runner.invoke(app, ["run", str(script_path)])
+    assert result.exit_code != 0
+    mock_client.unassign.assert_called_once_with("ep-123")

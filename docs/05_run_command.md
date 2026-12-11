@@ -1,5 +1,6 @@
 ---
 log:
+2026-12-12: An allocated endpoint is released on setup or state-write failure. A recorded session still respects the keep flag.
 2026-12-12: The Windows distribution also accepts UTF-8 BOM and standard Python source encoding declarations in local scripts.
 
 2026-12-02: `_teardown` now keeps the local session record and logs/prints a retry hint (`colab stop -s <name>`) when `unassign` fails, instead of silently deleting local state and orphaning the VM (discussion #309).

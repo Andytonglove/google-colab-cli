@@ -1,3 +1,8 @@
+---
+log:
+2026-12-12: Remote HTTP 404 permits creating a file. Other download failures abort before the editor opens.
+---
+
 # Design: File Management (`ls`, `rm`, `upload`, `download`, `edit`)
 
 ## Overview
